@@ -1,0 +1,1 @@
+Graphite Monochrome v2: Lucide 0.456.0 outline icons in #E8E8E8. Includes transparent .ico files plus vector sources and license. Preview is rendered directly from the saved .ico files. For Windows shortcuts, change icon in Properties > Shortcut > Change Icon. Keep the chosen icon in a stable location. Command Palette may not respect customized shortcut icons.

@@ -1,0 +1,16 @@
+.dotnet/
+.dotnet-home/
+.nuget/
+.vs/
+**/bin/
+**/obj/
+**/AppPackages/
+**/BundleArtifacts/
+*.pfx
+*.cer
+*.user
+*.suo
+*.msix
+*.msixbundle
+*.appinstaller
+launchers.local.json

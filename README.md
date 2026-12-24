@@ -1,1 +1,93 @@
-# Graphite-Launcher-Command-pallete-dock-extension-
+# Graphite Launcher
+
+A native Microsoft PowerToys Command Palette extension for a personal application Dock with custom monochrome icons.
+
+**Status:** v0.1 development preview. The native C# compile-only check passes with 0 warnings and 0 errors using .NET SDK 10.0.405 and the NuGet SDK metadata. MSIX packaging remains blocked by missing Windows SDK UAP 10.0.26100.0 files (APPX3217); live Dock verification is still pending. This is not yet a release.
+
+## Features
+
+- One native pinnable Dock band, built with the Command Palette extension SDK.
+- Four initial launchers: Windows Terminal, Spotify, ChatGPT and Files.
+- Windows Start app catalog discovery for registered application IDs; no machine-specific IDs are baked into the defaults.
+- Direct launches for conventional executables and shortcuts.
+- Local editable JSON for launcher targets, custom icons and display order.
+- Stable provider, page, Dock band, and launcher IDs.
+- Native Command Palette appearance; no taskbar replacements or system theme patches.
+
+## Development
+
+1. Install the .NET 10 SDK (the repository's global.json permits later 10.0 feature bands).
+2. Install Visual Studio with the workloads listed in .vsconfig, including the Windows SDK and Windows application development tools. Enable Windows Developer Mode if required for local deployment.
+3. Open GraphiteLauncher.sln in Visual Studio.
+4. Choose Debug and x64 or ARM64 to match your device, then Build > Deploy GraphiteLauncher (the packaged profile).
+5. In Command Palette run Reload, open Graphite Launcher, and pin its Dock band. For changes to launchers.json, use Reload launchers inside the extension.
+
+A command-line compilation can be attempted with:
+
+```powershell
+dotnet restore GraphiteLauncher.sln
+dotnet build GraphiteLauncher.sln -c Debug -p:Platform=x64 -p:AppxPackageSigningEnabled=false
+```
+
+The manifest presently uses a development publisher identity (CN=Graphite Launcher Development). For distributing an MSIX, use a trusted signing certificate whose subject exactly matches the manifest publisher. Do not commit signing keys or install untrusted certificates. A successful build alone is not the same as deploying.
+
+## Configuration
+
+The first successful extension start creates launchers.json in the application's local data directory. Open Graphite Launcher > Edit launchers to locate and edit it. An unpackaged debug run falls back to the GraphiteLauncher directory under LocalAppData.
+
+The list order is the Dock order. Add an object to add a launcher, remove an object to remove it, and move objects to reorder. Preserve each existing id when renaming or changing its icon to keep pinned items resolvable. The appId kind accepts registered IDs from Get-StartApps; the path kind accepts an existing fully-qualified .exe or .lnk path. Environment variables are supported for path and iconPath. Relative icon paths resolve from the extension's assets directory root; absolute paths can reference your own icons.
+
+```json
+{
+  "version": 1,
+  "launchers": [
+    {
+      "id": "terminal",
+      "name": "Windows Terminal",
+      "kind": "appId",
+      "target": "REPLACE_WITH_ID_FROM_GET_STARTAPPS",
+      "iconPath": "Assets/Graphite/Terminal.ico"
+    },
+    {
+      "id": "example",
+      "name": "Example executable",
+      "kind": "path",
+      "target": "C:\\path\\to\\example.exe",
+      "iconPath": "C:\\path\\to\\example.ico"
+    }
+  ]
+}
+```
+
+Find installed app IDs in PowerShell:
+
+```powershell
+Get-StartApps | Sort-Object Name
+```
+
+If a default app does not have exactly one matching name, its target is left empty so it never silently launches an unintended app. Edit its target manually. Invalid JSON is not overwritten; a reload retains the previously loaded launchers and displays an error on the Reload launchers row.
+
+## Project structure
+
+- GraphiteLauncher/ — packaged C# extension
+- Models/ — configuration and source-generated JSON serialization
+- Services/ — app discovery, launch dispatch and configuration persistence
+- Pages/ — Command Palette list page
+- Assets/Graphite/ — provided Graphite Monochrome v2 icons and vector sources
+
+## Verification checklist
+
+- Build a signed or development-deployed MSIX, then verify discovery in Command Palette.
+- Pin the Graphite band at the top, compact size, dark acrylic.
+- Verify all four custom icons render correctly and launch their actual registered apps.
+- Add a Win32 .exe launcher and verify launch, custom icon, reorder and remove.
+- Restart PowerToys; verify order/configuration and pinned IDs survive.
+- Edit invalid JSON; verify error and previous configuration preservation.
+- Confirm existing Dock bands and taskbar behavior remain unchanged.
+
+## Attribution
+
+Microsoft starter template sourced from PowerToys at commit 0aadbb8c8229ad86d92aa143fc94b909ee47d173; see LICENSE-MICROSOFT.txt and source headers. Official docs: https://learn.microsoft.com/windows/powertoys/command-palette/creating-an-extension and https://learn.microsoft.com/windows/powertoys/command-palette/adding-dock-support.
+
+Graphite Monochrome v2 uses Lucide 0.456.0 outline icon artwork supplied by the project owner. Attribution and license are included in GraphiteLauncher/Assets/Graphite/LICENSE-LUCIDE.txt. Microsoft, PowerToys, and application names belong to their respective owners. This is an independent project, not affiliated with Microsoft.
+

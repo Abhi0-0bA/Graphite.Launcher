@@ -1,0 +1,11 @@
+{
+  "profiles": {
+    "GraphiteLauncher (Package)": {
+      "commandName": "MsixPackage",
+      "doNotLaunchApp": true
+    },
+    "GraphiteLauncher (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}
