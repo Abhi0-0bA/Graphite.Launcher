@@ -9,5 +9,6 @@
     <Compile Include="../../GraphiteLauncher/Models/LauncherConfiguration.cs" Link="LauncherConfiguration.cs" />
     <Compile Include="../../GraphiteLauncher/Services/AppDiscovery.cs" Link="AppDiscovery.cs" />
     <Compile Include="../../GraphiteLauncher/Services/TargetResolver.cs" Link="TargetResolver.cs" />
+    <Compile Include="../../GraphiteLauncher/Services/ConfigurationStore.cs" Link="ConfigurationStore.cs" />
   </ItemGroup>
 </Project>

@@ -10,7 +10,7 @@ namespace GraphiteLauncher;
 
 public partial class GraphiteLauncherCommandsProvider : CommandProvider
 {
-    private readonly ConfigurationStore _store = new();
+    private readonly ConfigurationStore _store = new(GetConfigurationPath());
     private readonly GraphiteLauncherPage _page;
     private readonly WrappedDockItem _band;
     private readonly ICommandItem[] _commands;
@@ -27,6 +27,15 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
         Reload();
     }
 
+    private static string GetConfigurationPath()
+    {
+        string root;
+        try { root = Windows.Storage.ApplicationData.Current.LocalFolder.Path; }
+        catch (Exception) { root = Path.Combine(Environment.GetFolderPath(
+            Environment.SpecialFolder.LocalApplicationData), "GraphiteLauncher"); }
+        return Path.Combine(root, "launchers.json");
+    }
+
     private void Reload(bool resolveMissingTargets = false)
     {
         var entries = _store.Load(resolveMissingTargets);
@@ -34,7 +43,7 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
         {
             _launchers = entries.Select(entry =>
             {
-                var command = new LaunchApplicationCommand(entry);
+                var command = new LaunchApplicationCommand(entry, _store);
                 return new ListItem(command) { Title = entry.Name, Icon = command.Icon };
             }).ToArray();
             _band.Items = _launchers;

@@ -2,7 +2,7 @@
 
 A native Microsoft PowerToys Command Palette extension for a personal application Dock with custom monochrome icons.
 
-**Status:** v0.1.1 development preview. The x64 Debug MSIX builds successfully using .NET SDK 10.0.405 and Windows SDK 10.0.26100.0 (0 errors, 1 packaging warning in the latest build). The initial extension has been discovered in the Dock; actual application activation and the latest recovery behavior still require live testing. This is not yet a release.
+**Status:** v0.1.2 development preview. The x64 Debug MSIX builds successfully using .NET SDK 10.0.405 and Windows SDK 10.0.26100.0 (0 errors, 1 packaging warning in the latest build). The initial extension has been discovered in the Dock; actual application activation and the latest recovery behavior still require live testing. This is not yet a release.
 
 ## Features
 
@@ -65,7 +65,7 @@ Find installed app IDs in PowerShell:
 Get-StartApps | Sort-Object Name
 ```
 
-If initial discovery fails, open Graphite Launcher and run Reload launchers to retry the Windows Start app scan (up to 20 seconds). Blank registered-app targets are filled only when a unique match exists; existing targets, icon paths, IDs, order, and executable-path launchers are preserved. If no unique match can be found, edit the target manually. Invalid JSON is not overwritten; a reload retains the previously loaded launchers and displays an error on the Reload launchers row.
+Existing blank app IDs are checked on startup. Clicking a button with an empty app ID reads the current settings and retries discovery if needed. Reload launchers also retries the scan (up to 20 seconds). Blank registered-app targets are filled only when a unique match exists; existing targets, icon paths, IDs, order, and executable-path launchers are preserved. If no unique match can be found, edit the target manually. Invalid JSON is not overwritten; a reload retains the previously loaded launchers and displays an error on the Reload launchers row.
 
 ## Smoke tests
 
@@ -75,7 +75,7 @@ Run the dependency-free target resolution tests from the repository root:
 dotnet run --project tests/GraphiteLauncher.SmokeTests -- --discover
 ```
 
-Omit --discover for synthetic tests only. The optional live test verifies that Windows Start app discovery returns entries, not that the apps launch from Command Palette.
+Use --repair-test on Windows with all four default apps installed to verify recovery and persistence in a temporary configuration. Omit both flags for synthetic tests only. The optional live test verifies that Windows Start app discovery returns entries, not that the apps launch from Command Palette.
 
 ## Project structure
 

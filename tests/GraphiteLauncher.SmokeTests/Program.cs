@@ -48,3 +48,28 @@ if (args.Contains("--discover"))
     Check(installed.Count > 0, "Real Windows Start app catalog discovery");
     Console.WriteLine($"Discovered {installed.Count} registered apps");
 }
+
+if (args.Contains("--repair-test"))
+{
+    var folder = Directory.CreateTempSubdirectory("GraphiteTest");
+    var file = Path.Combine(folder.FullName, "launchers.json");
+    try
+    {
+        var store = new ConfigurationStore(file);
+        var defaults = store.Load();
+        Check(defaults.Count == 4, "Creates four default launchers");
+        var blank = new LauncherConfiguration(1, defaults.Select(x => x with { Target = "" }).ToList());
+        File.WriteAllText(file, System.Text.Json.JsonSerializer.Serialize(blank, LauncherJsonContext.Default.LauncherConfiguration));
+        var repaired = store.Load();
+        if (repaired.Any(x => string.IsNullOrWhiteSpace(x.Target)))
+            repaired = store.Load(explicitRetry: true);
+        Check(repaired.Count == 4 && repaired.All(x => !string.IsNullOrWhiteSpace(x.Target)), "Repairs all four existing empty targets");
+        foreach (var item in repaired) Console.WriteLine($"{item.Id}: {item.Target}");
+        Check(new ConfigurationStore(file).Load().SequenceEqual(repaired), "Repairs persist after reopening the file");
+    }
+    finally
+    {
+        File.Delete(file);
+        folder.Delete();
+    }
+}

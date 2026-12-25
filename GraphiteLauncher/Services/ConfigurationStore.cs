@@ -12,16 +12,11 @@ internal sealed class ConfigurationStore
     public string FilePath { get; }
     public string? Error { get; private set; }
 
-    public ConfigurationStore()
-    {
-        string root;
-        try { root = Windows.Storage.ApplicationData.Current.LocalFolder.Path; }
-        catch (Exception) { root = Path.Combine(Environment.GetFolderPath(
-            Environment.SpecialFolder.LocalApplicationData), "GraphiteLauncher"); }
-        FilePath = Path.Combine(root, "launchers.json");
-    }
 
-    public IReadOnlyList<LauncherEntry> Load(bool resolveMissingTargets = false)
+
+    internal ConfigurationStore(string filePath) => FilePath = filePath;
+
+    public IReadOnlyList<LauncherEntry> Load(bool explicitRetry = false)
     {
         Error = null;
         try
@@ -40,7 +35,8 @@ internal sealed class ConfigurationStore
                 return defaults.Launchers;
             }
 
-            var config = JsonSerializer.Deserialize(File.ReadAllText(FilePath),
+            var original = File.ReadAllText(FilePath);
+            var config = JsonSerializer.Deserialize(original,
                 LauncherJsonContext.Default.LauncherConfiguration)
                 ?? throw new InvalidDataException("Configuration is empty.");
             if (config.Version != 1 || config.Launchers is null)
@@ -54,14 +50,18 @@ internal sealed class ConfigurationStore
                     item.Kind is not ("appId" or "path") || item.Target is null || item.IconPath is null)
                     throw new InvalidDataException("Each launcher needs a unique ID, name, kind, target and iconPath.");
             }
-            // Initial discovery can time out while Windows is starting. Retry
-            // on an explicit reload without blocking every extension startup.
-            if (resolveMissingTargets && config.Launchers.Any(x =>
+            // Repair existing blank targets at startup. Retry on demand with a longer timeout.
+
+            if (config.Launchers.Any(x =>
                 x.Kind == "appId" && string.IsNullOrWhiteSpace(x.Target)))
             {
-                var apps = AppDiscovery.Discover(timeoutMs: 20000);
+                var apps = AppDiscovery.Discover(timeoutMs: explicitRetry ? 20000 : 8000);
                 if (TargetResolver.ResolveMissing(config.Launchers, apps))
+                {
+                    if (File.ReadAllText(FilePath) != original)
+                        throw new IOException("Configuration changed during discovery. Reload launchers to retry.");
                     Save(config);
+                }
             }
 
             return config.Launchers;
