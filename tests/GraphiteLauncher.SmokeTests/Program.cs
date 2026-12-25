@@ -115,6 +115,30 @@ Check(migrated.Launchers[1] == new LauncherEntry("spotify", "Music", "appId", "m
 Check(Indicators.Media("Chrome", "Track - YouTube", "") == "youtube" &&
       Indicators.Media("Chrome", "Track", "") == "googlechrome" &&
       Indicators.Media("Spotify", "Track", "") == "spotify", "Media source identification respects available metadata");
+var edgeMedia = new MediaSource("MSEdge", "Video title");
+const string edgePath = @"C:\Program Files\Microsoft\Edge\Application\msedge.exe";
+Check(edgeMedia.ExecutableName == "msedge.exe" && edgeMedia.IsBrowserApp &&
+      Indicators.Media("MSEdge", "Video title - YouTube", "") == "youtube" &&
+      Indicators.Media("MSEdge", "Video title", "") == "", "Edge identity and identifiable YouTube artwork");
+Check(edgeMedia.WindowScore("", "", edgePath, "Video title - Microsoft Edge") >
+      edgeMedia.WindowScore("", "", edgePath, "Other page - Microsoft Edge"), "Prefer the browser window containing the media title");
+Check(edgeMedia.WindowScore("", "", @"C:\Apps\chrome.exe", "Video title") == 0 &&
+      edgeMedia.WindowScore("", "", @"C:\Apps\notedge.exe", "Video title") == 0, "A title alone cannot match another app");
+var spotifyMedia = new MediaSource("Spotify.exe", "Song");
+Check(spotifyMedia.WindowScore("", "", @"C:\Apps\Spotify.exe", "Song") > 0 &&
+      spotifyMedia.WindowScore("", "", @"C:\Apps\SpotifyHelper.exe", "Song") == 0, "Classic Spotify resolves by exact executable name");
+var storeSpotify = new MediaSource("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "Song");
+Check(storeSpotify.WindowScore("", storeSpotify.Id, "", "Spotify") > 0 &&
+      storeSpotify.WindowScore("", "", @"C:\Apps\Spotify.exe", "Song") == 0 &&
+      storeSpotify.WindowScore("", "", @"C:\Program Files\WindowsApps\SpotifyAB.SpotifyMusic_1.2_x64__zpdnekdrzrea0\Spotify.exe", "Song") > 0,
+      "Store Spotify matches its package identity or package executable");
+var pwa = new MediaSource("MSEdge._crx_example", "Video title");
+Check(pwa.WindowScore(pwa.Id, "", edgePath, "YouTube") > 0 &&
+      pwa.WindowScore("MSEdge", "", edgePath, "Other site") == 0, "Browser PWA uses its own window identity");
+var other = new MediaSource("Vendor.Player", "Track");
+Check(other.WindowScore("Vendor.Player", "", @"C:\Apps\player.exe", "Track") > 0 &&
+      other.WindowScore("Vendor.Other", "", @"C:\Apps\player.exe", "Track") == 0,
+      "Unknown desktop apps match only an exact registered window or process ID");
 Check(Indicators.Device("iPhone") == "phone" && Indicators.Device("MX Master 3S") == "mouse" &&
       Indicators.Device("HID Keyboard") == "keyboard" && Indicators.Device("Headphones") == "headphones", "Device-specific indicators");
 var scratch = Directory.CreateTempSubdirectory("GraphiteEditor");

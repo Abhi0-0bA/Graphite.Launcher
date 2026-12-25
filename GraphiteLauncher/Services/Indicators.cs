@@ -7,12 +7,13 @@ internal static class Indicators
     internal static string Media(string source, string? title, string? album)
     {
         static bool Has(string? s, string value) => s?.Contains(value, StringComparison.OrdinalIgnoreCase) == true;
-        if (Has(source, "spotify")) return "spotify";
+        var exe = MediaSource.Executable(source);
+        if (exe == "spotify.exe") return "spotify";
         if (Has(source, "youtube") || Has(album, "youtube") ||
             title?.EndsWith(" - YouTube", StringComparison.OrdinalIgnoreCase) == true ||
             title?.EndsWith(" - YouTube Music", StringComparison.OrdinalIgnoreCase) == true) return "youtube";
-        if (Has(source, "chrome")) return "googlechrome";
-        if (Has(source, "firefox")) return "firefox";
+        if (exe == "chrome.exe") return "googlechrome";
+        if (exe == "firefox.exe") return "firefox";
         return string.Empty;
     }
 

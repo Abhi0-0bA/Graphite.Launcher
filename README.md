@@ -1,6 +1,6 @@
 # Graphite Launcher
 
-Graphite Launcher is a native C# extension for the Microsoft PowerToys Command Palette Dock. Version 0.4.2 is a development preview for Windows 11.
+Graphite Launcher is a native C# extension for the Microsoft PowerToys Command Palette Dock. Version 0.4.3 is a development preview for Windows 11.
 
 ## Customize the Dock
 
@@ -15,7 +15,7 @@ Presets include Command Palette (⌘), Terminal, Spotify, ChatGPT, Claude, the d
 Use **Edit Dock** to add any combination of the three Graphite bands, then save the layout.
 
 - **Main Applications** restores matching windows before launching. The launcher matches registered app IDs and full executable paths. Windows can limit focus changes. Shortcuts, tray apps and hosted windows can fall back to normal launch.
-- **Media player controls** has previous, play/pause, next, one speaker, and the current track. Click the speaker to mute or unmute the default output. Click the track for the full title and artist. The source logo comes from Windows media metadata. YouTube requires an identifiable source, album or title suffix. If the browser supplies only its own identity, the browser icon or a music note is used.
+- **Media player controls** has previous, play/pause, next, one speaker, and the current track. Click the speaker to mute or unmute the default output. Click the track to restore or activate the application that owns the current Windows media session. Graphite looks for a matching window by its shell or process app ID, or a recognized executable, preferring a window whose title contains the media title. Tray-only players are activated via their registered app or existing executable (including Spotify's single-instance behavior). Full title and artist remain in the tooltip. Artwork uses recognized monochrome marks, registered app logos or the installed executable's icon, including Microsoft Edge. YouTube is shown only when Windows metadata identifies it; otherwise the actual browser icon (or a browser glyph if unavailable) is shown. Windows does not expose a browser tab ID or reliable website identity through the media session, and can restrict foreground activation.
 - **System info** opens the Windows networks flyout and Quick Settings for Bluetooth. Expand the Bluetooth tile there to choose a device. Each connected accessory reporting a percentage gets its own indicator. Windows device categories and names distinguish phones, mice, keyboards and headphones. Click a percentage for details. The computer charge, local analog clock and Notification Center complete the band.
 
 Graphite uses Windows APIs for these bands. Media Controls, System Center and Paired Devices can run independently alongside it. The Command Palette SDK does not provide a way to embed their Dock controls inside a Graphite band.
@@ -122,7 +122,7 @@ The Debug executable also accepts `--check-desktop` for non-interactive WPF, ico
 
 - Build a signed or development-deployed MSIX, then verify discovery in Command Palette.
 - Pin the Graphite band at the top, compact size, dark acrylic.
-- Verify all four apps, the ⌘ click and dwell, speaker mute and wheel, external mute changes, and media source changes.
+- Verify all four apps, the ⌘ click and dwell, speaker mute and wheel, external mute changes, media source changes, clicking Now playing for an open/minimized/tray-only Spotify, and a YouTube video in Edge. Check the media app icon and foreground window.
 - Check the Wi-Fi flyout, Bluetooth Quick Settings, device levels and moving clock hands.
 - Add a Win32 .exe launcher and verify launch, custom icon, reorder and remove.
 - Restart PowerToys; verify order/configuration and pinned IDs survive.

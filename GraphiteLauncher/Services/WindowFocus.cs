@@ -7,11 +7,27 @@ namespace GraphiteLauncher.Services;
 
 internal static unsafe partial class WindowFocus
 {
-    private sealed class Search(LauncherEntry entry)
+    private sealed class Search(LauncherEntry? entry = null, MediaSource? media = null)
     {
-        internal readonly LauncherEntry Entry = entry;
+        internal readonly LauncherEntry? Entry = entry;
+        internal readonly MediaSource? Media = media;
         internal nint Window;
+        internal string? Path;
+        internal int Score;
     }
+
+    internal sealed record MediaWindow(nint Handle, string? Path);
+
+    internal static MediaWindow? FindMediaWindow(MediaSource source)
+    {
+        if (!OperatingSystem.IsWindows() || string.IsNullOrWhiteSpace(source.Id)) return null;
+        var search = new Search(media: source);
+        Enumerate(search);
+        return search.Window == 0 ? null : new(search.Window, search.Path);
+    }
+
+    internal static bool TryFocusMedia(MediaSource source) =>
+        FindMediaWindow(source) is { } window && Focus(window.Handle);
 
     internal static bool TryFocus(LauncherEntry entry)
     {
@@ -26,11 +42,20 @@ internal static unsafe partial class WindowFocus
         else if (entry.Kind != "appId") return false;
 
         var search = new Search(entry);
+        Enumerate(search);
+        return Focus(search.Window);
+    }
+
+    private static void Enumerate(Search search)
+    {
         var handle = GCHandle.Alloc(search);
         try { _ = EnumWindows(&Visit, GCHandle.ToIntPtr(handle)); }
         finally { handle.Free(); }
-        var window = search.Window;
-        if (window == 0) return false;
+    }
+
+    private static bool Focus(nint window)
+    {
+        if (window == 0 || IsWindow(window) == 0) return false;
         if (IsIconic(window) != 0) _ = ShowWindowAsync(window, 9);
         if (SetForegroundWindow(window) == 0) _ = FlashWindow(window, 1);
         // Windows can restrict foreground changes. Avoid creating a duplicate.
@@ -47,11 +72,50 @@ internal static unsafe partial class WindowFocus
             if (DwmGetWindowAttribute(window, 14, out var cloaked, 4) == 0 && cloaked != 0) return 1;
             _ = GetWindowThreadProcessId(window, out var pid);
             var search = (Search)GCHandle.FromIntPtr(context).Target!;
-            if (!Matches(pid, search.Entry)) return 1;
+            if (search.Media is { } source)
+            {
+                var score = MediaScore(window, pid, source, out var path);
+                if (score > search.Score)
+                {
+                    search.Window = window;
+                    search.Path = path;
+                    search.Score = score;
+                }
+                // Prefer a title match within the same source app over the first window.
+                return 1;
+            }
+            if (!Matches(pid, search.Entry!)) return 1;
             search.Window = window;
             return 0;
         }
         catch (Exception) { return 1; } // Never propagate exceptions through a native callback.
+    }
+
+    private static int MediaScore(nint window, uint pid, MediaSource source, out string? path)
+    {
+        path = null;
+        string processId = "";
+        var process = OpenProcess(0x1000, 0, pid);
+        if (process != 0)
+        {
+            try
+            {
+                char* buffer = stackalloc char[2048];
+                uint length = 2048;
+                if (QueryFullProcessImageNameW(process, 0, buffer, ref length) != 0)
+                    path = new string(buffer, 0, (int)length);
+                length = 2048;
+                if (GetApplicationUserModelId(process, ref length, buffer) == 0 && length > 1)
+                    processId = new string(buffer, 0, (int)length - 1);
+            }
+            finally { _ = CloseHandle(process); }
+        }
+        string windowId;
+        try { windowId = ShellAppIdentity.WindowId(window); }
+        catch (Exception) { windowId = ""; }
+        char* title = stackalloc char[2048];
+        var count = GetWindowTextW(window, title, 2048);
+        return source.WindowScore(windowId, processId, path, count > 0 ? new string(title, 0, count) : "");
     }
 
     private static bool Matches(uint pid, LauncherEntry entry)
@@ -74,7 +138,9 @@ internal static unsafe partial class WindowFocus
     }
 
     [LibraryImport("user32")] private static partial int EnumWindows(delegate* unmanaged[Stdcall]<nint,nint,int> callback, nint context);
+    [LibraryImport("user32")] private static partial int IsWindow(nint window);
     [LibraryImport("user32")] private static partial int IsWindowVisible(nint window);
+    [LibraryImport("user32")] private static partial int GetWindowTextW(nint window, char* text, int maxCount);
     [LibraryImport("user32")] private static partial int IsIconic(nint window);
     [LibraryImport("user32")] private static partial int GetWindowTextLengthW(nint window);
     [LibraryImport("user32")] private static partial nint GetWindow(nint window, uint command);

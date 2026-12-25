@@ -1,14 +1,11 @@
 using System;
 using System.Globalization;
-using System.IO;
-using System.Windows.Media.Imaging;
 using System.Threading;
 using System.Threading.Tasks;
 using GraphiteLauncher.Artwork;
 using GraphiteLauncher.Services;
 using GraphiteLauncher.Models;
 using Microsoft.CommandPalette.Extensions.Toolkit;
-using Windows.ApplicationModel;
 using Windows.Media.Control;
 using static GraphiteLauncher.Bands.BandCommand;
 
@@ -28,14 +25,15 @@ internal sealed partial class MediaBand : IDisposable
     private int _busy;
     private bool? _playing;
     private string _source = "";
+    private MediaSource? _playback;
     private string _volumeIcon = "volume";
     internal WrappedDockItem Band { get; }
 
     internal MediaBand()
     {
         _toggle = Button("media.toggle", "Play or pause", "play", () => Press(0xB3));
-        _track = Button("media.track", "Now playing", "music", () => { }, "No media");
-        ((BandCommand)_track.Command!).Message = () => _track.Subtitle;
+        _track = Button("media.track", "Now playing", "music",
+            () => MediaApp.Open(Volatile.Read(ref _playback)), "No media");
         _volume = Button("media.mute", "Graphite volume", "volume", () => Adjust(toggle: true));
         _volume.Subtitle = DockInteraction.VolumeHint;
         Band = new WrappedDockItem([_previous, _toggle, _next, _volume, _track], "org.graphite.launcher.media", "Graphite Launcher: Media player controls")
@@ -83,19 +81,22 @@ internal sealed partial class MediaBand : IDisposable
             var metadata = session is null ? null : await session.TryGetMediaPropertiesAsync();
             var title = string.IsNullOrWhiteSpace(metadata?.Title) ? "No media" : metadata.Title;
             var id = session?.SourceAppUserModelId ?? "";
+            var source = new MediaSource(id, metadata?.Title ?? "");
             var mark = Indicators.Media(id, title, metadata?.AlbumTitle);
             if (_source != id + "|" + mark)
             {
-                _layout.Icon(_track, await SourceIconAsync(id, mark));
+                _layout.Icon(_track, await MediaApp.IconAsync(source, mark));
                 _source = id + "|" + mark;
             }
             _track.Subtitle = string.IsNullOrWhiteSpace(metadata?.Artist) ? title : $"{title} — {metadata.Artist}";
             var indices = StringInfo.ParseCombiningCharacters(title);
             _layout.Value(_track, indices.Length > 24 ? title[..indices[23]] + "…" : title);
+            Volatile.Write(ref _playback, id.Length == 0 ? null : source);
         }
         catch (Exception)
         {
             _manager = null;
+            Volatile.Write(ref _playback, null);
             _track.Subtitle = "Media unavailable";
             _layout.Value(_track, _track.Subtitle);
             if (_source.Length != 0)
@@ -105,32 +106,6 @@ internal sealed partial class MediaBand : IDisposable
             }
         }
         finally { Volatile.Write(ref _busy, 0); }
-    }
-
-    private static async Task<IconInfo> SourceIconAsync(string id, string mark)
-    {
-        if (mark.Length > 0) return GraphiteIcons.For("graphite:" + mark);
-        if (id.Length > 0)
-        {
-            try
-            {
-                var app = AppInfo.GetFromAppUserModelId(id);
-                var logo = app.DisplayInfo.GetLogo(new Windows.Foundation.Size(64, 64));
-                using var raw = await logo.OpenReadAsync();
-                using var data = raw.AsStreamForRead();
-                var image = new BitmapImage();
-                image.BeginInit();
-                image.CacheOption = BitmapCacheOption.OnLoad;
-                image.StreamSource = data;
-                image.DecodePixelWidth = 96;
-                image.DecodePixelHeight = 96;
-                image.EndInit();
-                image.Freeze();
-                return DockIconFile.Create(image, "\uE8D6");
-            }
-            catch (Exception) { /* Desktop players can report an unregistered source ID. */ }
-        }
-        return GraphiteIcons.For("graphite:music");
     }
 
     public void Dispose() => _timer.Dispose();

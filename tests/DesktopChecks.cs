@@ -35,6 +35,18 @@ internal static class DesktopChecks
             CheckFile(GraphiteIcons.For("graphite:muted")) == CheckFile(GraphiteIcons.For("graphite:volume")))
             throw new InvalidDataException("Stale clock or volume icon");
         Console.WriteLine($"PASS: {glyphs.Length} icons reopen from SDK paths. Clock and mute paths change with state.");
+        var executableIcon = Desktop.Dispatcher.Invoke(() => ShellAppIdentity.ExecutableIcon(Environment.ProcessPath!));
+        if (executableIcon is null) throw new InvalidDataException("Shell executable icon unavailable");
+        _ = CheckFile(DockIconFile.Create(executableIcon));
+        if (ShellAppIdentity.IsSafeId(@"C:\player.exe") || ShellAppIdentity.IsSafeId("shell:AppsFolder") ||
+            !ShellAppIdentity.IsSafeId("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"))
+            throw new InvalidDataException("Source identity validation");
+        try { MediaApp.Open(null); throw new InvalidDataException("Missing source accepted"); }
+        catch (InvalidOperationException ex) when (ex.Message == "No active media source.") { }
+        var edgeIcon = MediaApp.IconAsync(new MediaSource("MSEdge", "Test"), "").GetAwaiter().GetResult();
+        if (edgeIcon.Dark.Icon == GraphiteIcons.For("graphite:music").Dark.Icon)
+            throw new InvalidDataException("Edge fell back to the music note");
+        Console.WriteLine("PASS: Shell executable artwork, Edge source icon or browser fallback, and no-source click guard.");
         var snapshot = TrayCatalog.Read();
         Console.WriteLine($"Tray catalog: {snapshot.Entries.Length} entries, source = {snapshot.Origin}, images = {snapshot.Entries.Count(x => x.Icon != null)}.");
         Desktop.Dispatcher.Invoke(CheckTray);
