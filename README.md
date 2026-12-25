@@ -1,35 +1,35 @@
 # Graphite Launcher
 
-A native Microsoft PowerToys Command Palette extension for a personal application Dock with custom monochrome icons.
+Graphite Launcher is a native C# extension for the Microsoft PowerToys Command Palette Dock. Version 0.3.0 is a development preview for Windows 11.
 
-**Status:** v0.2.0 development preview. The x64 Debug MSIX builds successfully using .NET SDK 10.0.405 and Windows SDK 10.0.26100.0 (0 errors, 1 packaging warning in the latest build). Version 0.1.2 launched the four configured apps from the Dock. Version 0.1.3 tries Windows IApplicationActivationManager for packaged app IDs and uses the previous Explorer route if activation fails. Dock latency has not yet been measured. This is not yet a release.
+## Main Applications
 
-## Features
+Open **Graphite Launcher** from Windows Start or run **Configure Main Applications** in Command Palette. Pick a preset and click **Add**. Select a row to edit its name, choose an installed app, browse for an executable or shortcut, or pick an icon. Use the arrows to set the Dock order. **Save changes** writes the list locally and the extension watches for updates. **Cancel** discards edits.
 
-- Three independently pinnable native Dock bands.
-- Four initial launchers: Windows Terminal, Spotify, ChatGPT and Files.
-- Windows Start app catalog discovery for registered application IDs; no machine-specific IDs are baked into the defaults.
-- Direct launches for conventional executables and shortcuts.
-- Local editable JSON for launcher targets, custom icons and display order.
-- Stable provider, page, Dock band, and launcher IDs.
-- Native Command Palette appearance; no taskbar replacements or system theme patches.
+Presets include Command Palette (⌘), Terminal, Spotify, ChatGPT, Claude, the default browser, Files, File Explorer and custom shortcuts. To use another file manager, select the Files row and choose another app or executable. This affects only the Dock. The browser preset resolves the current Windows HTTPS handler at launch.
 
 ## Dock bands
 
-Use Edit Dock and choose a band for each position. Save the layout after adding the bands.
+Use **Edit Dock** to add any combination of the three Graphite bands, then save the layout.
 
-- **Graphite Launcher: Main Applications** preserves the original band ID. Visible top-level windows are matched by process app ID or full executable path, restored if minimized, and brought forward when Windows permits. An existing match flashes if Windows denies focus. Tray-only apps, shortcuts, and apps with hosted or inaccessible windows can fall back to normal launch.
-- **Graphite Launcher: Media player controls** sends system previous, play/pause, next, volume down, mute, and volume up keys. The title follows the Windows media session and can be clicked for artist and full title. The installed SDK exposes no wheel callback on individual buttons. Volume changes apply to the system output.
-- **Graphite Launcher: System info** opens Wi-Fi and Bluetooth settings, displays device battery data when Windows reports it, and includes the computer charge, local clock and Notification Center (Win+N). Click the device indicator for names and charge details. The battery and clock open their respective settings.
+- **Main Applications** restores matching windows before launching. The launcher matches registered app IDs and full executable paths. Windows can limit focus changes. Shortcuts, tray apps and hosted windows can fall back to normal launch.
+- **Media player controls** has previous, play/pause, next, one speaker, and the current track. Click the speaker to mute or unmute the default output. Click the track for the full title and artist. The source logo comes from Windows media metadata. YouTube requires an identifiable source, album or title suffix. If the browser supplies only its own identity, the browser icon or a music note is used.
+- **System info** opens the Windows networks flyout and Quick Settings for Bluetooth. Expand the Bluetooth tile there to choose a device. Each connected accessory reporting a percentage gets its own indicator. Windows device categories and names distinguish phones, mice, keyboards and headphones. Click a percentage for details. The computer charge, local analog clock and Notification Center complete the band.
 
-Media data refreshes every three seconds, system status every five seconds and Bluetooth data roughly once per minute while the provider is running. The package requests globalMediaControl and bluetooth. The new bands and native window focus still require desktop verification.
+Graphite uses Windows APIs for these bands. Media Controls, System Center and Paired Devices can run independently alongside it. The Command Palette SDK does not provide a way to embed their Dock controls inside a Graphite band.
+
+### Pointer gestures
+
+Click ⌘ to open Command Palette through its registered protocol. Hovering for about half a second also requests search. Hovering over the speaker displays a small wheel surface. One notch changes system output by two percentage points.
+
+The current Dock SDK has no per-button hover or wheel event. Graphite checks the window under the pointer and uses Windows UI Automation only inside the Command Palette process to identify its two icon-only cells. The volume surface receives ordinary WPF mouse events while visible. There are no global input hooks. If the host omits the accessible title or the window cannot be identified, these gestures are unavailable. The native click commands still work.
 
 ## Development
 
 1. Install the .NET 10 SDK (the repository's global.json permits later 10.0 feature bands).
 2. Install Visual Studio with the workloads listed in .vsconfig, including the Windows SDK and Windows application development tools. Enable Windows Developer Mode if required for local deployment.
 3. Open GraphiteLauncher.sln in Visual Studio.
-4. Choose Debug and x64 or ARM64 to match your device, then Build > Deploy GraphiteLauncher (the packaged profile).
+4. Exit PowerToys and stop any previous Graphite Launcher debug session before redeploying to avoid a locked executable. Choose Debug and x64 or ARM64 to match your device, then Build > Deploy GraphiteLauncher (the packaged profile).
 5. In Command Palette run Reload, open Graphite Launcher, and pin its Dock band. For changes to launchers.json, use Reload launchers inside the extension. Reload also retries discovery for blank registered-app targets.
 
 Build an unsigned x64 development MSIX from a Windows terminal:
@@ -39,17 +39,17 @@ dotnet restore GraphiteLauncher.sln
 dotnet build GraphiteLauncher/GraphiteLauncher.csproj -c Debug -p:Platform=x64 -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=false -p:AppxBundle=Never
 ```
 
-The manifest presently uses a development publisher identity (CN=Graphite Launcher Development). For distributing an MSIX, use a trusted signing certificate whose subject exactly matches the manifest publisher. Do not commit signing keys or install untrusted certificates. A successful build alone is not the same as deploying. The generated local test package is under GraphiteLauncher/AppPackages. The verified development build produced APPX1707 (extension SDK WinMD has no implementation metadata) and a missing mspdbcmf.exe warning (no symbols package). Runtime registration still requires testing; use Visual Studio Deploy with the packaged profile for local development, without changing the package publisher identity.
+The local development MSIX is unsigned. Use Visual Studio Deploy for development. Distribution requires a trusted signing certificate matching the publisher in Package.appxmanifest. Keep signing keys out of Git. A warning about missing mspdbcmf.exe means the optional symbols package is unavailable.
 
 ## Configuration
 
-The first successful extension start creates launchers.json in the application's local data directory. Open Graphite Launcher > Edit launchers to locate and edit it. An unpackaged debug run falls back to the GraphiteLauncher directory under LocalAppData.
+The local launchers.json file is also accessible from **Graphite Launcher → Edit launchers**. The editor checks for concurrent changes before replacing the file. The first upgrade from version 1 inserts the Command Palette shortcut and replaces only the original Spotify and ChatGPT placeholders. Version 2 preserves removals. Each launcher ID stays the same through renames and reordering.
 
-The list order is the Dock order. Add an object to add a launcher, remove an object to remove it, and move objects to reorder. Preserve each existing id when renaming or changing its icon to keep pinned items resolvable. The appId kind accepts registered IDs from Get-StartApps; the path kind accepts an existing fully-qualified .exe or .lnk path. Environment variables are supported for path and iconPath. Relative icon paths resolve from the extension's assets directory root; absolute paths can reference your own icons.
+Kinds include `appId` (Get-StartApps ID), `path` (absolute .exe or .lnk), `palette` (Command Palette) and `browser` (default browser). Use a bundled `graphite:` icon name, an asset path relative to the package, or an absolute icon path. Path and icon fields allow environment variables.
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "launchers": [
     {
       "id": "terminal",
@@ -89,19 +89,25 @@ Use --repair-test on Windows with all four default apps installed to verify reco
 
 The optional --activate-files test opens Files through the direct Windows activation API and reports its HRESULT and elapsed request time. Run this in a normal Windows desktop session. The timer excludes discovery and does not measure time until the window is visible. The restricted build session returned access denied (0x80070005).
 
+The Debug executable also accepts `--check-desktop` for non-interactive WPF, icon stream, media and system band checks on a disposable test profile.
+
 ## Project structure
 
 - GraphiteLauncher/ — packaged C# extension
 - Models/ — configuration and source-generated JSON serialization
 - Services/ — app discovery, launch dispatch and configuration persistence
 - Pages/ — Command Palette list page
+- Bands/ — media, system and pointer handling
+- Editor/ — WPF launcher settings and volume surface
+- Artwork/ — monochrome vector rendering and brand paths
 - Assets/Graphite/ — provided Graphite Monochrome v2 icons and vector sources
 
 ## Verification checklist
 
 - Build a signed or development-deployed MSIX, then verify discovery in Command Palette.
 - Pin the Graphite band at the top, compact size, dark acrylic.
-- Verify all four custom icons render correctly and launch their actual registered apps.
+- Verify all four apps, the ⌘ click and dwell, speaker mute and wheel, external mute changes, and media source changes.
+- Check the Wi-Fi flyout, Bluetooth Quick Settings, device levels and moving clock hands.
 - Add a Win32 .exe launcher and verify launch, custom icon, reorder and remove.
 - Restart PowerToys; verify order/configuration and pinned IDs survive.
 - Edit invalid JSON; verify error and previous configuration preservation.
@@ -109,7 +115,8 @@ The optional --activate-files test opens Files through the direct Windows activa
 
 ## Attribution
 
-Microsoft starter template sourced from PowerToys at commit 0aadbb8c8229ad86d92aa143fc94b909ee47d173; see LICENSE-MICROSOFT.txt and source headers. Official docs: https://learn.microsoft.com/windows/powertoys/command-palette/creating-an-extension and https://learn.microsoft.com/windows/powertoys/command-palette/adding-dock-support.
+The Microsoft starter template comes from PowerToys commit 0aadbb8c8229ad86d92aa143fc94b909ee47d173. See LICENSE-MICROSOFT.txt, the source headers and the official guides for [extensions](https://learn.microsoft.com/windows/powertoys/command-palette/creating-an-extension) and [Dock support](https://learn.microsoft.com/windows/powertoys/command-palette/adding-dock-support).
 
 Graphite Monochrome v2 uses Lucide 0.456.0 outline icon artwork supplied by the project owner. Attribution and license are included in GraphiteLauncher/Assets/Graphite/LICENSE-LUCIDE.txt. Microsoft, PowerToys, and application names belong to their respective owners. This is an independent project, not affiliated with Microsoft.
 
+Brand paths for Spotify, OpenAI, Claude, YouTube, Chrome and Firefox come from [Simple Icons v13.21.0](https://github.com/simple-icons/simple-icons/tree/13.21.0/icons) under [CC0-1.0](https://github.com/simple-icons/simple-icons/blob/13.21.0/LICENSE.md). The respective owners retain their trademark rights. The monochrome marks identify launch targets and playback sources.

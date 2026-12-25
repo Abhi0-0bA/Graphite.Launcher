@@ -128,7 +128,7 @@ try
     Check(store.Load().SequenceEqual(migrated.Launchers), "Ordering and palette removal survive reload");
     var snapshot = File.ReadAllText(path);
     File.AppendAllText(path, " ");
-    try { store.Save(migrated, snapshot); throw new Exception("Edit conflict undetected"); }
+    try { store.Save(migrated, snapshot); throw new InvalidOperationException("Edit conflict undetected"); }
     catch (IOException) { Check(File.ReadAllText(path) == snapshot + " ", "Stale saves preserve other edits"); }
 }
 finally { File.Delete(path); scratch.Delete(); }

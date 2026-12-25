@@ -1,7 +1,9 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Windows.Media.Imaging;
+using GraphiteLauncher.Editor;
+using GraphiteLauncher.Models;
+using System.Windows;
 using GraphiteLauncher.Artwork;
 using GraphiteLauncher.Bands;
 using GraphiteLauncher.Services;
@@ -25,6 +27,7 @@ internal static class DesktopChecks
             _ = GraphiteIcons.For("graphite:" + glyph);
         }
         Console.WriteLine($"PASS: {glyphs.Length} icons render and create SDK streams.");
+        Desktop.Dispatcher.Invoke(CheckEditor);
         using var media = new MediaBand();
         using var system = new SystemBand();
         if (media.Band.Items.Length != 5 || system.Band.Items.Length < 5) throw new InvalidDataException("Dock items");
@@ -35,5 +38,27 @@ internal static class DesktopChecks
         catch (Exception ex) { Console.WriteLine($"Audio endpoint unavailable: {ex.Message}"); }
         try { Console.WriteLine($"Default browser resolved: {File.Exists(LauncherPresets.BrowserPath())}"); }
         catch (Exception ex) { Console.WriteLine($"Browser unavailable: {ex.Message}"); }
+    }
+    private static void CheckEditor()
+    {
+        var folder = Directory.CreateTempSubdirectory("GraphiteDesktopTest");
+        var path = Path.Combine(folder.FullName, "launchers.json");
+        try
+        {
+            var store = new ConfigurationStore(path);
+            var entries = LauncherPresets.Names.Where(p => p is "Command Palette" or "Windows Terminal" or "Spotify" or "ChatGPT" or "Files")
+                .Select(p => LauncherPresets.Create(p, [])).Select(e => e.Kind == "appId" ? e with { Target = "test!App" } : e).ToList();
+            store.Save(new LauncherConfiguration(2, entries));
+            var editor = new LauncherWindow(store);
+            if (editor.Rows.Items.Count != 5 || editor.Preview.Source is null) throw new InvalidDataException("Editor state");
+            editor.Rows.SelectedIndex = 2;
+            editor.Label.Text = "My player";
+            editor.Down.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            if (editor.Rows.SelectedIndex != 3 || editor.Label.Text != "My player") throw new InvalidDataException("Editor reorder");
+            editor.Close();
+            if (!store.Load().SequenceEqual(entries)) throw new InvalidDataException("Cancelled edit saved");
+            Console.WriteLine("PASS: Editor loads, previews, edits, reorders and cancels on a test profile.");
+        }
+        finally { File.Delete(path); folder.Delete(); }
     }
 }

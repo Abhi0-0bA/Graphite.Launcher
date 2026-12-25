@@ -1,5 +1,7 @@
 using System;
 using GraphiteLauncher.Bands;
+using GraphiteLauncher.Editor;
+using System.Threading;
 using System.IO;
 using System.Linq;
 using GraphiteLauncher.Services;
@@ -10,6 +12,10 @@ namespace GraphiteLauncher;
 
 public partial class GraphiteLauncherCommandsProvider : CommandProvider
 {
+    private readonly FileSystemWatcher? _watcher;
+    private readonly Timer _reloadTimer;
+    private readonly Lock _reloadLock = new();
+    private readonly ListItem _configure;
     private readonly DockInteraction _interaction;
     private readonly MediaBand _media = new();
     private readonly SystemBand _system = new();
@@ -26,12 +32,33 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
         Icon = IconHelpers.FromRelativePath("Assets/Graphite/Terminal.ico");
         _page = new GraphiteLauncherPage();
         _band = new WrappedDockItem([], Id + ".dock", "Graphite Launcher: Main Applications") { Icon = Icon };
-        _commands = [new CommandItem(_page) { Title = DisplayName }];
+        var configure = new AnonymousCommand(() =>
+        {
+            _ = Desktop.Dispatcher.InvokeAsync(() => LauncherWindow.Open(_store.FilePath, modal: false));
+        }) { Name = "Configure Main Applications", Id = Id + ".configure", Icon = new IconInfo("\uE713") };
+        _configure = new ListItem(configure) { Title = configure.Name, Subtitle = "Choose apps, shortcuts, Dock order and icons" };
+        _commands = [new CommandItem(_page) { Title = DisplayName }, _configure];
         Reload();
         _interaction = new DockInteraction(_media);
+        _reloadTimer = new Timer(_ => Reload());
+        var folder = Path.GetDirectoryName(_store.FilePath)!;
+        if (Directory.Exists(folder))
+        {
+            _watcher = new FileSystemWatcher(folder, Path.GetFileName(_store.FilePath));
+            _watcher.Renamed += ScheduleReload;
+            _watcher.Created += ScheduleReload;
+            _watcher.Changed += ScheduleReload;
+            _watcher.EnableRaisingEvents = true;
+        }
     }
 
-    private static string GetConfigurationPath()
+    private void ScheduleReload(object sender, FileSystemEventArgs e)
+    {
+        try { _reloadTimer.Change(350, Timeout.Infinite); }
+        catch (ObjectDisposedException) { }
+    }
+
+    internal static string GetConfigurationPath()
     {
         string root;
         try { root = Windows.Storage.ApplicationData.Current.LocalFolder.Path; }
@@ -41,6 +68,11 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
     }
 
     private void Reload(bool resolveMissingTargets = false)
+    {
+        lock (_reloadLock) ReloadCore(resolveMissingTargets);
+    }
+
+    private void ReloadCore(bool resolveMissingTargets)
     {
         var entries = _store.Load(resolveMissingTargets);
         if (_store.Error is null)
@@ -57,7 +89,7 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
 
         var reload = new AnonymousCommand(() => Reload(resolveMissingTargets: true))
         { Name = "Reload launchers", Icon = new IconInfo("\uE72C"), Result = CommandResult.KeepOpen(), Id = Id + ".reload" };
-        _page.SetItems([.. _launchers,
+        _page.SetItems([_configure, .. _launchers,
             new ListItem(edit) { Subtitle = "Add, remove, reorder, or change icons in launchers.json" },
             new ListItem(reload) { Subtitle = _store.Error ?? "Apply saved changes and retry detection of missing app targets" }]);
     }
@@ -66,6 +98,8 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
     public override ICommandItem[] GetDockBands() => [_band, _media.Band, _system.Band];
     public override void Dispose()
     {
+        _watcher?.Dispose();
+        _reloadTimer.Dispose();
         _interaction.Dispose();
         _media.Dispose();
         _system.Dispose();

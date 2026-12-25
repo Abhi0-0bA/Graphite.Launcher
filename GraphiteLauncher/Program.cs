@@ -44,7 +44,8 @@ public class Program
         }
         else
         {
-            Console.WriteLine("Not being launched as a Extension... exiting.");
+            Editor.Desktop.Dispatcher.Invoke(() => Editor.LauncherWindow.Open(
+                GraphiteLauncherCommandsProvider.GetConfigurationPath(), modal: true));
         }
     }
 }
