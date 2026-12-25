@@ -21,7 +21,7 @@ internal sealed class ConfigurationStore
         FilePath = Path.Combine(root, "launchers.json");
     }
 
-    public IReadOnlyList<LauncherEntry> Load()
+    public IReadOnlyList<LauncherEntry> Load(bool resolveMissingTargets = false)
     {
         Error = null;
         try
@@ -36,10 +36,7 @@ internal sealed class ConfigurationStore
                     Default("chatgpt", "ChatGPT", "Chat.ico", apps, "ChatGPT"),
                     Default("files", "Files", "Files.ico", apps, "Files"),
                 ]);
-                Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-                var temp = FilePath + ".tmp";
-                File.WriteAllText(temp, JsonSerializer.Serialize(defaults, LauncherJsonContext.Default.LauncherConfiguration));
-                File.Move(temp, FilePath, true);
+                Save(defaults);
                 return defaults.Launchers;
             }
 
@@ -57,6 +54,16 @@ internal sealed class ConfigurationStore
                     item.Kind is not ("appId" or "path") || item.Target is null || item.IconPath is null)
                     throw new InvalidDataException("Each launcher needs a unique ID, name, kind, target and iconPath.");
             }
+            // Initial discovery can time out while Windows is starting. Retry
+            // on an explicit reload without blocking every extension startup.
+            if (resolveMissingTargets && config.Launchers.Any(x =>
+                x.Kind == "appId" && string.IsNullOrWhiteSpace(x.Target)))
+            {
+                var apps = AppDiscovery.Discover(timeoutMs: 20000);
+                if (TargetResolver.ResolveMissing(config.Launchers, apps))
+                    Save(config);
+            }
+
             return config.Launchers;
         }
         catch (Exception ex)
@@ -64,6 +71,14 @@ internal sealed class ConfigurationStore
             Error = ex.Message;
             return [];
         }
+    }
+
+    private void Save(LauncherConfiguration config)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+        var temp = FilePath + ".tmp";
+        File.WriteAllText(temp, JsonSerializer.Serialize(config, LauncherJsonContext.Default.LauncherConfiguration));
+        File.Move(temp, FilePath, true);
     }
 
     private static LauncherEntry Default(string id, string name, string icon,

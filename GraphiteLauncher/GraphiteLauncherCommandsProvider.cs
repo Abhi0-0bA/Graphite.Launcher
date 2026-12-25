@@ -27,9 +27,9 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
         Reload();
     }
 
-    private void Reload()
+    private void Reload(bool resolveMissingTargets = false)
     {
-        var entries = _store.Load();
+        var entries = _store.Load(resolveMissingTargets);
         if (_store.Error is null)
         {
             _launchers = entries.Select(entry =>
@@ -42,11 +42,11 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
 
         var edit = new EditConfigurationCommand(_store.FilePath);
 
-        var reload = new AnonymousCommand(Reload)
+        var reload = new AnonymousCommand(() => Reload(resolveMissingTargets: true))
         { Name = "Reload launchers", Icon = new IconInfo("\uE72C"), Result = CommandResult.KeepOpen(), Id = Id + ".reload" };
         _page.SetItems([.. _launchers,
             new ListItem(edit) { Subtitle = "Add, remove, reorder, or change icons in launchers.json" },
-            new ListItem(reload) { Subtitle = _store.Error ?? "Apply saved configuration changes" }]);
+            new ListItem(reload) { Subtitle = _store.Error ?? "Apply saved changes and retry detection of missing app targets" }]);
     }
 
     public override ICommandItem[] TopLevelCommands() => _commands;
