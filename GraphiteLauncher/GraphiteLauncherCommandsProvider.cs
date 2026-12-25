@@ -87,7 +87,9 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
 
         var reload = new AnonymousCommand(() => Reload(resolveMissingTargets: true))
         { Name = "Reload launchers", Icon = new IconInfo("\uE72C"), Result = CommandResult.KeepOpen(), Id = Id + ".reload" };
-        _page.SetItems([_configure, .. _launchers,
+        // Search results keep their readable names even when Dock labels are off.
+        var results = _launchers.Select(item => new ListItem(item.Command!) { Icon = item.Icon });
+        _page.SetItems([_configure, .. results,
             new ListItem(edit) { Subtitle = "Add, remove, reorder, or change icons in launchers.json" },
             new ListItem(reload) { Subtitle = _store.Error ?? "Apply saved changes and retry detection of missing app targets" }]);
     }

@@ -162,9 +162,8 @@ internal sealed partial class LauncherWindow : Window
         ActionPicker.ItemsSource = Controls;
         ActionPicker.SelectedItem = Controls.FirstOrDefault(c => c.Target == entry.Target);
         AppTarget.Visibility = control ? Visibility.Collapsed : Visibility.Visible;
-        ShowText.Visibility = entry.Kind == "palette" || entry.Target == "media.mute" ? Visibility.Collapsed : Visibility.Visible;
         ShowText.Content = control && ControlPresets.HasValue(entry.Target) ? "Show live value on the Dock" : "Show name on the Dock";
-        ShowText.IsChecked = entry.ShowLabel ?? (!control || ControlPresets.HasValue(entry.Target));
+        ShowText.IsChecked = ControlPresets.ShowsLabel(entry);
         Hint.Text = control ? "Automatic follows live icon changes. A custom icon stays fixed. Choosing an action already on this band swaps the two controls."
             : "Choose an installed app or browse for an .exe or .lnk. Changes apply to this Dock only.";
         Art.ItemsSource = control ? Icons.Keys.Prepend("Automatic") : Icons.Keys;

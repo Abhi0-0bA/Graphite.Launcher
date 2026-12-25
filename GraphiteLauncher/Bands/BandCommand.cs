@@ -7,6 +7,17 @@ using Microsoft.CommandPalette.Extensions.Toolkit;
 
 namespace GraphiteLauncher.Bands;
 
+// Toolkit ListItem otherwise substitutes Command.Name for an empty title.
+// The compact Dock only collapses its text column for an actual empty string.
+internal sealed partial class DockListItem(ICommand command) : ListItem(command)
+{
+    public override string Title
+    {
+        get;
+        set => SetProperty(ref field, string.IsNullOrWhiteSpace(value) ? string.Empty : value);
+    } = string.Empty;
+}
+
 internal sealed partial class BandCommand : InvokableCommand
 {
     private readonly Action _invoke;
@@ -25,10 +36,10 @@ internal sealed partial class BandCommand : InvokableCommand
         catch (Exception ex) { return CommandResult.ShowToast($"{Name}: {ex.Message}"); }
     }
 
-    internal static ListItem Button(string id, string name, string glyph, Action invoke, string title = " ")
+    internal static ListItem Button(string id, string name, string glyph, Action invoke, string title = "")
     {
         var command = new BandCommand(id, name, glyph, invoke);
-        return new ListItem(command) { Title = title, Icon = command.Icon, Subtitle = name };
+        return new DockListItem(command) { Title = title, Icon = command.Icon, Subtitle = name };
     }
 
     internal static void Open(string uri) =>

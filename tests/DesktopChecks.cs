@@ -42,6 +42,7 @@ internal static class DesktopChecks
         using var media = new MediaBand();
         using var system = new SystemBand();
         if (media.Band.Items.Length != 5 || system.Band.Items.Length < 5) throw new InvalidDataException("Dock items");
+        CheckDockLabels(media, system);
         Console.WriteLine("PASS: Five media items and system band created.");
         if (new AudioEndpoint(true, 80).Glyph != "muted" || new AudioEndpoint(false, 80).Glyph != "volume")
             throw new InvalidDataException("Mute state");
@@ -50,6 +51,51 @@ internal static class DesktopChecks
         try { Console.WriteLine($"Default browser resolved: {File.Exists(LauncherPresets.BrowserPath())}"); }
         catch (Exception ex) { Console.WriteLine($"Browser unavailable: {ex.Message}"); }
     }
+    private static void CheckDockLabels(MediaBand media, SystemBand system)
+    {
+        var store = new ConfigurationStore("unused.json");
+        media.Configure(store);
+        system.Configure(store);
+        if (media.Band.Items.Take(4).Any(x => x.Title != string.Empty) ||
+            string.IsNullOrWhiteSpace(media.Band.Items[4].Title) ||
+            system.Band.Items[0].Title != string.Empty || system.Band.Items[1].Title != string.Empty)
+            throw new InvalidDataException("Unlabelled buttons must not reserve title space");
+
+        var app = LauncherPresets.Create("Windows Terminal", []);
+        var hidden = BandLayout.App(app with { ShowLabel = false }, store, "app");
+        var palette = BandLayout.App(LauncherPresets.Create("Command Palette", []), store, "app");
+        if (hidden.Title != "" || hidden.Command?.Name != app.Name || palette.Title != "" ||
+            BandLayout.App(app, store, "app").Title != app.Name ||
+            DockInteraction.Gesture(palette.Subtitle) != DockInteraction.PaletteHint ||
+            DockInteraction.Gesture(media.Band.Items[3].Subtitle) != DockInteraction.VolumeHint)
+            throw new InvalidDataException("Dock app titles or gesture hints");
+
+        store.Media[1] = store.Media[1] with { ShowLabel = true, Name = "Playback" };
+        media.Configure(store);
+        if (media.Band.Items[1].Title != "Playback") throw new InvalidDataException("Missing explicit label");
+        store.Media[1] = store.Media[1] with { ShowLabel = false };
+        media.Configure(store);
+        if (media.Band.Items[1].Title != "") throw new InvalidDataException("Label not cleared");
+
+        var battery = BandCommand.Button("system.battery", "Charge", "battery", () => { });
+        var devices = BandCommand.Button("system.devices", "Devices", "bluetooth", () => { });
+        var device = BandCommand.Button("system.device.test", "Mouse", "mouse", () => { }, "35%");
+        var band = new Microsoft.CommandPalette.Extensions.Toolkit.WrappedDockItem([], "test", "Test");
+        var layout = new BandLayout(band, "system");
+        foreach (bool visible in new[] { false, true, false })
+        {
+            layout.Apply([ControlPresets.SystemInfo[3] with { ShowLabel = visible },
+                ControlPresets.SystemInfo[2] with { ShowLabel = visible }], store,
+                target => target == "system.devices" ? devices : battery);
+            if (band.Items.Length == 1) layout.Devices([device]);
+            layout.Value(battery, "81%");
+            if (band.Items[0].Title != (visible ? "81%" : "") ||
+                band.Items[1].Title != (visible ? "35%" : ""))
+                throw new InvalidDataException("Live label refresh");
+        }
+        Console.WriteLine("PASS: Empty Dock titles, named apps, live media, device labels and gesture hints.");
+    }
+
     private static string CheckFile(Microsoft.CommandPalette.Extensions.Toolkit.IconInfo icon)
     {
         var path = icon.Dark.Icon;

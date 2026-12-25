@@ -1,12 +1,12 @@
 # Graphite Launcher
 
-Graphite Launcher is a native C# extension for the Microsoft PowerToys Command Palette Dock. Version 0.4.1 is a development preview for Windows 11.
+Graphite Launcher is a native C# extension for the Microsoft PowerToys Command Palette Dock. Version 0.4.2 is a development preview for Windows 11.
 
 ## Customize the Dock
 
 Open **Graphite Launcher** from Windows Start or run **Configure Graphite Launcher** in Command Palette. Choose **Main Applications**, **Media Controls** or **System Info**. Pick a preset and click **Add**. You can add apps or custom shortcuts to any band. Select a row to edit its name, choose an installed app, browse for an executable or shortcut, or pick an icon. Use the arrows to set the Dock order. **Save changes** writes all three lists locally and the extension watches for updates. **Cancel** discards edits.
 
-For a built-in control, change its action or select an action already in the band to swap their positions. Remove a control to return it to the Add menu. Select **Automatic** to restore live artwork after choosing a fixed icon. You can hide labels or live values. The volume and Command Palette buttons stay icon-only for pointer gestures. Device batteries share a single position and style, expanding to a separate item per reporting device.
+For a built-in control, change its action or select an action already in the band to swap their positions. Remove a control to return it to the Add menu. Select **Automatic** to restore live artwork after choosing a fixed icon. Use **Show name on the Dock** or **Show live value on the Dock** to set labels per item. In the compact Dock, enable **Show titles** for each band that needs any labels. Graphite sends an empty title for icon-only items, so PowerToys can collapse the text column. Now playing keeps its live title by default. In larger Dock sizes, turn off **Show subtitles** to hide secondary text. Device batteries share a single position and style, expanding to a separate item per reporting device.
 
 Presets include Command Palette (⌘), Terminal, Spotify, ChatGPT, Claude, the default browser, Files, File Explorer and custom shortcuts. To use another file manager, select the Files row and choose another app or executable. This affects only the Dock. The browser preset resolves the current Windows HTTPS handler at launch.
 
@@ -38,7 +38,7 @@ Graphite renders its vector marks, controls and clock to transparent Windows ico
 
 Click ⌘ to open Command Palette through its registered protocol. Hovering for about half a second also requests search. Hovering over the speaker displays a small wheel surface. One notch changes system output by two percentage points.
 
-The current Dock SDK has no per-button hover or wheel event. Graphite checks the window under the pointer and uses Windows UI Automation only inside the Command Palette process to identify its two icon-only cells. The volume surface receives ordinary WPF mouse events while visible. There are no global input hooks. If the host omits the accessible title or the window cannot be identified, these gestures are unavailable. The native click commands still work.
+The current Dock SDK has no per-button hover or wheel event. Graphite checks the window under the pointer and uses Windows UI Automation only inside the Command Palette process to identify the speaker and Command Palette buttons via their tooltips. The volume surface receives ordinary WPF mouse events while visible. There are no global input hooks. If the host omits accessible tooltip text or the window cannot be identified, these gestures are unavailable. The native click commands still work.
 
 ## Development
 

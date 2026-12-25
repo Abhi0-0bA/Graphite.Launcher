@@ -21,9 +21,10 @@ internal sealed class BandLayout(WrappedDockItem band, string prefix)
     internal static ListItem App(LauncherEntry entry, ConfigurationStore store, string prefix)
     {
         var command = new LaunchApplicationCommand(entry, store, prefix);
-        var title = entry.Kind == "palette" ? DockInteraction.PaletteTitle :
-            entry.ShowLabel == false ? " " : entry.Name;
-        return new ListItem(command) { Title = title, Subtitle = title == entry.Name ? "" : entry.Name, Icon = command.Icon };
+        var title = ControlPresets.ShowsLabel(entry) ? entry.Name : string.Empty;
+        var hint = entry.Kind == "palette" ? DockInteraction.PaletteHint :
+            title.Length == 0 ? entry.Name : string.Empty;
+        return new DockListItem(command) { Title = title, Subtitle = hint, Icon = command.Icon };
     }
 
     internal void Apply(IEnumerable<LauncherEntry> entries, ConfigurationStore store, Func<string, ListItem> find)
@@ -47,11 +48,10 @@ internal sealed class BandLayout(WrappedDockItem band, string prefix)
                 command.Name = entry.Name;
                 _settings[item] = entry;
                 item.Icon = entry.IconPath.Length == 0 ? _liveIcons[item] : GraphiteIcons.For(entry.IconPath);
-                if (entry.Target != "media.mute")
-                    item.Title = ControlPresets.HasValue(entry.Target)
-                        ? entry.ShowLabel == false ? " " : _values[item]
-                        : entry.ShowLabel == true ? entry.Name : " ";
-                if (!ControlPresets.HasValue(entry.Target)) item.Subtitle = entry.Name;
+                var live = ControlPresets.HasValue(entry.Target);
+                item.Title = !ControlPresets.ShowsLabel(entry) ? string.Empty :
+                    live ? _values[item] : entry.Name;
+                if (!live && entry.Target != "media.mute") item.Subtitle = entry.Name;
                 _ordered.Add((entry, item));
             }
             Publish();
@@ -72,7 +72,8 @@ internal sealed class BandLayout(WrappedDockItem band, string prefix)
         lock (_gate)
         {
             _values[item] = value;
-            if (!_settings.TryGetValue(item, out var entry) || entry.ShowLabel != false) item.Title = value;
+            item.Title = _settings.TryGetValue(item, out var entry) && !ControlPresets.ShowsLabel(entry)
+                ? string.Empty : value;
         }
     }
 
@@ -99,7 +100,7 @@ internal sealed class BandLayout(WrappedDockItem band, string prefix)
             {
                 var command = (BandCommand)device.Command!;
                 device.Icon = entry.IconPath.Length == 0 ? command.Icon : item.Icon;
-                device.Title = entry.ShowLabel == false ? " " : value;
+                device.Title = ControlPresets.ShowsLabel(entry) ? value : string.Empty;
                 device.Subtitle = entry.Name + " · " + command.Name;
                 result.Add(device);
             }

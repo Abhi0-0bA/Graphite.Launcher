@@ -35,6 +35,9 @@ internal static class ControlPresets
             _ => entry.Target.Split('.')[1],
         });
 
+    internal static bool ShowsLabel(LauncherEntry entry) =>
+        entry.ShowLabel ?? (entry.Kind == "control" ? HasValue(entry.Target) : entry.Kind != "palette");
+
     internal static bool HasValue(string target) => target is "media.track" or "system.devices" or "system.battery";
 }
 

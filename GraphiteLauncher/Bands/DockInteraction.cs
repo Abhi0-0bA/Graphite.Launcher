@@ -9,14 +9,12 @@ using GraphiteLauncher.Editor;
 namespace GraphiteLauncher.Bands;
 
 // CmdPal owns the Dock HWND. The SDK supplies click commands only. Identify
-// just our two icon-only cells via their accessible titles in the host window.
+// the two gesture targets through their accessible tooltips in the host window.
 // Never infer a target from an absolute coordinate or capture global input.
 internal sealed partial class DockInteraction : IDisposable
 {
-    // Distinct zero-width titles keep compact mode icon-only. The readable
-    // command names and subtitles remain available to the palette.
-    internal const string VolumeTitle = "\u200B\u2060\u2060\u200B";
-    internal const string PaletteTitle = "\u200B\u2060\u200B\u2060";
+    internal const string VolumeHint = "Graphite volume";
+    internal const string PaletteHint = "Graphite Launcher · Command Palette";
     private readonly MediaBand _media;
     private readonly Timer _timer;
     private int _busy;
@@ -46,6 +44,17 @@ internal sealed partial class DockInteraction : IDisposable
     [LibraryImport("user32")]
     private static partial uint GetWindowThreadProcessId(nint window, out uint pid);
 
+    internal static string Gesture(string? hint)
+    {
+        // WinUI can expose the tooltip as either the help text or the name.
+        // The host joins a visible title and subtitle with a newline.
+        if (string.IsNullOrEmpty(hint)) return "";
+        var line = hint[(hint.LastIndexOf('\n') + 1)..];
+        if (line == PaletteHint) return PaletteHint;
+        return line == VolumeHint || line.StartsWith(VolumeHint + " · ", StringComparison.Ordinal)
+            ? VolumeHint : "";
+    }
+
     private static string Identify(Point point, uint pid, out Rect bounds)
     {
         bounds = Rect.Empty;
@@ -57,20 +66,12 @@ internal sealed partial class DockInteraction : IDisposable
             var rect = current.BoundingRectangle;
             if (rect.Width > 240 || rect.Height > 160) break;
             if (rect.Width < 6 || rect.Height < 6 || !rect.Contains(point)) continue;
-            var name = current.Name;
-            if (name == VolumeTitle || name == PaletteTitle)
+            var target = Gesture(current.HelpText);
+            if (target.Length == 0) target = Gesture(current.Name);
+            if (target.Length > 0)
             {
                 bounds = rect;
-                return name;
-            }
-            // Some WinUI builds hit-test the item rather than its named grid.
-            var grid = el.FindFirst(TreeScope.Children, new OrCondition(
-                new PropertyCondition(AutomationElement.NameProperty, VolumeTitle),
-                new PropertyCondition(AutomationElement.NameProperty, PaletteTitle)));
-            if (grid != null && grid.Current.BoundingRectangle.Contains(point))
-            {
-                bounds = grid.Current.BoundingRectangle;
-                return grid.Current.Name;
+                return target;
             }
         }
         return "";
@@ -111,14 +112,14 @@ internal sealed partial class DockInteraction : IDisposable
                 _entered = now;
                 _hover = target;
             }
-            if (target == PaletteTitle && _entered != 0)
+            if (target == PaletteHint && _entered != 0)
             {
                 _nextCheck = now + 100;
                 if (now - _entered < 450) return;
                 _entered = 0;
                 if (!_disposed) BandCommand.Open("x-cmdpal://");
             }
-            else if (target == VolumeTitle && !_disposed)
+            else if (target == VolumeHint && !_disposed)
             {
                 var state = _media.Adjust();
                 _ = Desktop.Dispatcher.InvokeAsync(() =>

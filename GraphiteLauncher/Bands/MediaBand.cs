@@ -36,7 +36,8 @@ internal sealed partial class MediaBand : IDisposable
         _toggle = Button("media.toggle", "Play or pause", "play", () => Press(0xB3));
         _track = Button("media.track", "Now playing", "music", () => { }, "No media");
         ((BandCommand)_track.Command!).Message = () => _track.Subtitle;
-        _volume = Button("media.mute", "Graphite volume", "volume", () => Adjust(toggle: true), DockInteraction.VolumeTitle);
+        _volume = Button("media.mute", "Graphite volume", "volume", () => Adjust(toggle: true));
+        _volume.Subtitle = DockInteraction.VolumeHint;
         Band = new WrappedDockItem([_previous, _toggle, _next, _volume, _track], "org.graphite.launcher.media", "Graphite Launcher: Media player controls")
         { Icon = GraphiteIcons.For("graphite:music") };
         _layout = new BandLayout(Band, "media");
@@ -59,7 +60,7 @@ internal sealed partial class MediaBand : IDisposable
                 _layout.Icon(_volume, GraphiteIcons.For("graphite:" + audio.Glyph));
                 _volumeIcon = audio.Glyph;
             }
-            _volume.Subtitle = $"Graphite volume · {(audio.Muted ? "Muted" : audio.Percent + "%")}";
+            _volume.Subtitle = $"{DockInteraction.VolumeHint} · {(audio.Muted ? "Muted" : audio.Percent + "%")}";
             return audio;
         }
     }
@@ -70,7 +71,7 @@ internal sealed partial class MediaBand : IDisposable
         try
         {
             try { Adjust(); }
-            catch (Exception) { _volume.Subtitle = "Graphite volume · No output"; }
+            catch (Exception) { _volume.Subtitle = $"{DockInteraction.VolumeHint} · No output"; }
             _manager ??= await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
             var session = _manager.GetCurrentSession();
             var playing = session?.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
