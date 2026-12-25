@@ -1,7 +1,11 @@
 using System;
+using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
+using GraphiteLauncher.Artwork;
+using GraphiteLauncher.Services;
 using Microsoft.CommandPalette.Extensions.Toolkit;
+using Windows.ApplicationModel;
 using Windows.Media.Control;
 using static GraphiteLauncher.Bands.BandCommand;
 
@@ -11,53 +15,102 @@ internal sealed partial class MediaBand : IDisposable
 {
     private readonly ListItem _toggle;
     private readonly ListItem _track;
+    private readonly ListItem _volume;
     private readonly Timer _timer;
     private GlobalSystemMediaTransportControlsSessionManager? _manager;
+    private readonly object _audioLock = new();
     private int _busy;
     private bool? _playing;
+    private string _source = "";
+    private string _volumeIcon = "volume";
     internal WrappedDockItem Band { get; }
 
     internal MediaBand()
     {
-        _toggle = Button("media.toggle", "Play or pause", "\uE768", () => Press(0xB3));
-        _track = Button("media.track", "Now playing", "\uE8D6", () => { }, "No media");
+        _toggle = Button("media.toggle", "Play or pause", "play", () => Press(0xB3));
+        _track = Button("media.track", "Now playing", "music", () => { }, "No media");
         ((BandCommand)_track.Command!).Message = () => _track.Subtitle;
+        _volume = Button("media.mute", "Graphite volume", "volume", () => Adjust(toggle: true), DockInteraction.VolumeTitle);
         Band = new WrappedDockItem([
-            Button("media.previous", "Previous track", "\uE892", () => Press(0xB1)),
+            Button("media.previous", "Previous track", "previous", () => Press(0xB1)),
             _toggle,
-            Button("media.next", "Next track", "\uE893", () => Press(0xB0)),
-            Button("media.quieter", "Volume down", "\uE738", () => Press(0xAE)),
-            Button("media.mute", "Mute or unmute", "\uE767", () => Press(0xAD)),
-            Button("media.louder", "Volume up", "\uE710", () => Press(0xAF)),
-            _track
+            Button("media.next", "Next track", "next", () => Press(0xB0)),
+            _volume, _track
         ], "org.graphite.launcher.media", "Graphite Launcher: Media player controls")
-        { Icon = new IconInfo("\uE8D6") };
-        _timer = new Timer(state => _ = RefreshAsync(), null, 0, 3000);
+        { Icon = GraphiteIcons.For("graphite:music") };
+        _timer = new Timer(state => _ = RefreshAsync(), null, 0, 1500);
     }
 
-
+    internal AudioEndpoint Adjust(bool toggle = false, int delta = 0)
+    {
+        lock (_audioLock)
+        {
+            var audio = AudioEndpoint.Read(toggle, delta);
+            if (_volumeIcon != audio.Glyph)
+            {
+                _volume.Icon = GraphiteIcons.For("graphite:" + audio.Glyph);
+                _volumeIcon = audio.Glyph;
+            }
+            _volume.Subtitle = $"Graphite volume · {(audio.Muted ? "Muted" : audio.Percent + "%")}";
+            return audio;
+        }
+    }
 
     private async Task RefreshAsync()
     {
         if (Interlocked.Exchange(ref _busy, 1) != 0) return;
         try
         {
+            try { Adjust(); }
+            catch (Exception) { _volume.Subtitle = "Graphite volume · No output"; }
             _manager ??= await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
             var session = _manager.GetCurrentSession();
             var playing = session?.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
             if (_playing != playing)
             {
-                _toggle.Icon = new IconInfo(playing ? "\uE769" : "\uE768");
+                _toggle.Icon = GraphiteIcons.For(playing ? "graphite:pause" : "graphite:play");
                 _playing = playing;
             }
             var metadata = session is null ? null : await session.TryGetMediaPropertiesAsync();
             var title = string.IsNullOrWhiteSpace(metadata?.Title) ? "No media" : metadata.Title;
+            var id = session?.SourceAppUserModelId ?? "";
+            var mark = Indicators.Media(id, title, metadata?.AlbumTitle);
+            if (_source != id + "|" + mark)
+            {
+                _track.Icon = await SourceIconAsync(id, mark);
+                _source = id + "|" + mark;
+            }
             _track.Subtitle = string.IsNullOrWhiteSpace(metadata?.Artist) ? title : $"{title} — {metadata.Artist}";
-            var indices = System.Globalization.StringInfo.ParseCombiningCharacters(title);
+            var indices = StringInfo.ParseCombiningCharacters(title);
             _track.Title = indices.Length > 24 ? title[..indices[23]] + "…" : title;
         }
-        catch (Exception) { _manager = null; _track.Title = _track.Subtitle = "Media unavailable"; }
+        catch (Exception)
+        {
+            _manager = null;
+            _track.Title = _track.Subtitle = "Media unavailable";
+            if (_source.Length != 0)
+            {
+                _track.Icon = GraphiteIcons.For("graphite:music");
+                _source = "";
+            }
+        }
         finally { Volatile.Write(ref _busy, 0); }
+    }
+
+    private static async Task<IconInfo> SourceIconAsync(string id, string mark)
+    {
+        if (mark.Length > 0) return GraphiteIcons.For("graphite:" + mark);
+        if (id.Length > 0)
+        {
+            try
+            {
+                var app = AppInfo.GetFromAppUserModelId(id);
+                var logo = app.DisplayInfo.GetLogo(new Windows.Foundation.Size(64, 64));
+                return IconInfo.FromStream(await logo.OpenReadAsync());
+            }
+            catch (Exception) { /* Desktop players can report an unregistered source ID. */ }
+        }
+        return GraphiteIcons.For("graphite:music");
     }
 
     public void Dispose() => _timer.Dispose();

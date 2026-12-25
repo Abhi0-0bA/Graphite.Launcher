@@ -4,6 +4,8 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using GraphiteLauncher.Artwork;
+using GraphiteLauncher.Services;
 using Microsoft.CommandPalette.Extensions.Toolkit;
 using Windows.Devices.Bluetooth;
 using Windows.Devices.Enumeration;
@@ -15,35 +17,43 @@ namespace GraphiteLauncher.Bands;
 
 internal sealed partial class SystemBand : IDisposable
 {
-    private static readonly string[] ContainerProperties = ["System.Devices.Aep.ContainerId"];
+    private static readonly string[] ContainerProperties = ["System.Devices.Aep.ContainerId", "System.Devices.Aep.Category"];
     private static readonly string[] BatteryProperties = ["{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2"];
-    private readonly ListItem _wifi = Button("system.wifi", "Wi-Fi", "\uE701", () => Open("ms-settings:network-wifi"));
-    private readonly ListItem _bluetooth = Button("system.bluetooth", "Bluetooth", "\uE702", () => Open("ms-settings:bluetooth"));
-    private readonly ListItem _devices = Button("system.devices", "Connected device batteries", "\uE7F4", () => { });
-    private readonly ListItem _battery = Button("system.battery", "Battery usage", "\uE83F", () => Open("ms-settings:batterysaver-usagedetails"));
-    private readonly ListItem _clock = Button("system.clock", "Date and time", "\uE823", () => Open("ms-settings:dateandtime"));
+    private readonly ListItem _wifi = Button("system.wifi", "Wi-Fi networks", "wifi", () => Open("ms-availablenetworks:"));
+    private readonly ListItem _bluetooth = Button("system.bluetooth", "Bluetooth in Quick Settings", "bluetooth", () => Press(0x41, windows: true));
+    private readonly ListItem _devices = Button("system.devices", "Connected device batteries", "bluetooth", () => { });
+    private readonly ListItem _battery = Button("system.battery", "Battery usage", "battery", () => Open("ms-settings:batterysaver-usagedetails"));
+    private readonly ListItem _clock = Button("system.clock", "Date and time", "clock", () => Open("ms-settings:dateandtime"));
+    private readonly ListItem _notifications = Button("system.notifications", "Notification center", "bell", () => Press(0x4E, windows: true));
     private readonly Timer _timer;
     private int _busy;
+    private int _minute = -1;
     private long _nextDevices;
+    private string _deviceSignature = "";
     internal WrappedDockItem Band { get; }
+    internal ListItem DeviceDetails => _devices;
 
     internal SystemBand()
     {
         ((BandCommand)_devices.Command!).Message = () => _devices.Subtitle;
-        Band = new WrappedDockItem([
-            _wifi, _bluetooth, _devices, _battery, _clock,
-            Button("system.notifications", "Notification center", "\uEA8F", () => Press(0x4E, windows: true))
-        ], "org.graphite.launcher.system", "Graphite Launcher: System info")
-        { Icon = new IconInfo("\uE9D9") };
-        _clock.Title = DateTime.Now.ToString("t", CultureInfo.CurrentCulture);
-        _timer = new Timer(_ => Update(), null, 0, 5000);
+        Band = new WrappedDockItem([_wifi, _bluetooth, _battery, _clock, _notifications],
+            "org.graphite.launcher.system", "Graphite Launcher: System info")
+        { Icon = GraphiteIcons.For("graphite:clock") };
+        _timer = new Timer(_ => Update(), null, 0, 3000);
     }
 
     private void Update()
     {
         try
         {
-            _clock.Title = DateTime.Now.ToString("t", CultureInfo.CurrentCulture);
+            var now = DateTime.Now;
+            var minute = now.Hour * 60 + now.Minute;
+            if (minute != _minute)
+            {
+                _clock.Icon = GraphiteIcons.Clock(now);
+                _clock.Subtitle = now.ToString("f", CultureInfo.CurrentCulture);
+                _minute = minute;
+            }
             var percent = PowerManager.RemainingChargePercent;
             _battery.Title = PowerManager.BatteryStatus == BatteryStatus.NotPresent ? "AC" : $"{percent}%";
             _battery.Subtitle = PowerManager.BatteryStatus.ToString();
@@ -52,9 +62,9 @@ internal sealed partial class SystemBand : IDisposable
         try
         {
             var profile = NetworkInformation.GetInternetConnectionProfile();
-            _wifi.Subtitle = profile?.IsWlanConnectionProfile == true ? "Wi-Fi connected" : "Wi-Fi settings";
+            _wifi.Subtitle = profile?.IsWlanConnectionProfile == true ? "Wi-Fi connected" : "Available networks";
         }
-        catch (Exception) { _wifi.Subtitle = "Wi-Fi settings"; }
+        catch (Exception) { _wifi.Subtitle = "Available networks"; }
         if (Environment.TickCount64 >= Interlocked.Read(ref _nextDevices) &&
             Interlocked.Exchange(ref _busy, 1) == 0) _ = RefreshDevicesAsync();
     }
@@ -63,7 +73,7 @@ internal sealed partial class SystemBand : IDisposable
     {
         try
         {
-            var connected = new Dictionary<Guid, string>();
+            var connected = new SortedDictionary<Guid, (string Name, string Category)>();
             foreach (var selector in new[] {
                 BluetoothDevice.GetDeviceSelectorFromConnectionStatus(BluetoothConnectionStatus.Connected),
                 BluetoothLEDevice.GetDeviceSelectorFromConnectionStatus(BluetoothConnectionStatus.Connected) })
@@ -71,30 +81,56 @@ internal sealed partial class SystemBand : IDisposable
                 var devices = await DeviceInformation.FindAllAsync(selector,
                     ContainerProperties, DeviceInformationKind.AssociationEndpoint);
                 foreach (var item in devices)
-                    if (item.Properties.TryGetValue("System.Devices.Aep.ContainerId", out var value) &&
-                        value is Guid id && id != Guid.Empty) connected[id] = item.Name;
+                {
+                    if (!item.Properties.TryGetValue(ContainerProperties[0], out var value) ||
+                        value is not Guid id || id == Guid.Empty) continue;
+                    item.Properties.TryGetValue(ContainerProperties[1], out var category);
+                    var labels = category is string[] names ? string.Join(' ', names) : category?.ToString();
+                    connected.TryGetValue(id, out var previous);
+                    connected[id] = (string.IsNullOrWhiteSpace(item.Name) ? previous.Name ?? "Device" : item.Name,
+                        previous.Category + " " + labels);
+                }
             }
             var lines = new List<string>();
-            var levels = new List<string>();
-            var battery = BatteryProperties[0];
-            foreach (var pair in connected)
+            var levels = new List<(Guid Id, string Name, string Glyph, byte Level)>();
+            foreach (var (id, info) in connected)
             {
-                var devices = await DeviceInformation.FindAllAsync(
-                    $"System.Devices.ContainerId:=\"{pair.Key:B}\"",
+                var nodes = await DeviceInformation.FindAllAsync(
+                    $"System.Devices.ContainerId:=\"{id:B}\"",
                     BatteryProperties, DeviceInformationKind.Device);
-                var level = devices.Select(d => d.Properties.TryGetValue(battery, out var v) ? v : null)
-                    .OfType<byte>().Where(v => v <= 100).Select(v => $"{v}%").FirstOrDefault();
-                lines.Add($"{pair.Value} · {level ?? "battery unavailable"}");
-                if (level is not null) levels.Add(level);
+                var percent = nodes.Select(d => d.Properties.TryGetValue(BatteryProperties[0], out var v) ? v : null)
+                    .OfType<byte>().Where(v => v <= 100).Select(v => (byte?)v).FirstOrDefault();
+                lines.Add($"{info.Name} · {(percent is byte charge ? charge + "%" : "battery unavailable")}");
+                if (percent is not byte level) continue;
+                var glyph = Indicators.Device(info.Category + " " + info.Name);
+                if (glyph == "bluetooth") glyph = Indicators.Device(string.Join(" ", nodes.Select(x => x.Name)));
+                levels.Add((id, info.Name, glyph, level));
             }
             _bluetooth.Subtitle = $"Bluetooth · {connected.Count} connected";
-            _devices.Title = levels.Count == 0 ? " " : string.Join(" · ", levels.Take(3));
             _devices.Subtitle = lines.Count == 0 ? "No connected Bluetooth devices" : string.Join("\n", lines);
+            var signature = string.Join('|', levels);
+            if (_deviceSignature != signature)
+            {
+                var items = levels.Select(x =>
+                {
+                    var detail = $"{x.Name} · {x.Level}%";
+                    var item = Button("system.device." + x.Id.ToString("N"), detail, x.Glyph, () => { }, $"{x.Level}%");
+                    ((BandCommand)item.Command!).Message = () => detail;
+                    return item;
+                });
+                Band.Items = [_wifi, _bluetooth, .. items, _battery, _clock, _notifications];
+                _deviceSignature = signature;
+            }
         }
-        catch (Exception) { _devices.Title = " "; _devices.Subtitle = "Bluetooth battery data unavailable"; }
+        catch (Exception)
+        {
+            _devices.Subtitle = _bluetooth.Subtitle = "Bluetooth battery data unavailable";
+            if (_deviceSignature.Length > 0) Band.Items = [_wifi, _bluetooth, _battery, _clock, _notifications];
+            _deviceSignature = "";
+        }
         finally
         {
-            Interlocked.Exchange(ref _nextDevices, Environment.TickCount64 + 60000);
+            Interlocked.Exchange(ref _nextDevices, Environment.TickCount64 + 30000);
             Volatile.Write(ref _busy, 0);
         }
     }

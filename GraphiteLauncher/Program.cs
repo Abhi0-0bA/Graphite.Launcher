@@ -16,6 +16,13 @@ public class Program
     [MTAThread]
     public static void Main(string[] args)
     {
+#if DEBUG
+        if (args is ["--check-desktop"])
+        {
+            DesktopChecks.Run();
+            return;
+        }
+#endif
         if (args.Length > 0 && args[0] == "-RegisterProcessAsComServer")
         {
             global::Shmuelie.WinRTServer.ComServer server = new();

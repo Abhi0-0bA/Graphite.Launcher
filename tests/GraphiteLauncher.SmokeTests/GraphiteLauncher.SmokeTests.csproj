@@ -10,6 +10,8 @@
     <Compile Include="../../GraphiteLauncher/Models/LauncherConfiguration.cs" Link="LauncherConfiguration.cs" />
     <Compile Include="../../GraphiteLauncher/Services/AppDiscovery.cs" Link="AppDiscovery.cs" />
     <Compile Include="../../GraphiteLauncher/Services/TargetResolver.cs" Link="TargetResolver.cs" />
+    <Compile Include="../../GraphiteLauncher/Services/Indicators.cs" Link="Indicators.cs" />
+    <Compile Include="../../GraphiteLauncher/Services/LauncherPresets.cs" Link="LauncherPresets.cs" />
     <Compile Include="../../GraphiteLauncher/Services/ConfigurationStore.cs" Link="ConfigurationStore.cs" />
     <Compile Include="../../GraphiteLauncher/Services/ApplicationLauncher.cs" Link="ApplicationLauncher.cs" />
     <Compile Include="../../GraphiteLauncher/Services/PackagedAppActivation.cs" Link="PackagedAppActivation.cs" />

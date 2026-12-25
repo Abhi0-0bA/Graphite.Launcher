@@ -57,13 +57,13 @@ if (args.Contains("--repair-test"))
     {
         var store = new ConfigurationStore(file);
         var defaults = store.Load();
-        Check(defaults.Count == 4, "Creates four default launchers");
-        var blank = new LauncherConfiguration(1, defaults.Select(x => x with { Target = "" }).ToList());
+        Check(defaults.Count == 5 && defaults[0].Kind == "palette", "Creates palette and four app launchers");
+        var blank = new LauncherConfiguration(1, defaults.Skip(1).Select(x => x with { Target = "" }).ToList());
         File.WriteAllText(file, System.Text.Json.JsonSerializer.Serialize(blank, LauncherJsonContext.Default.LauncherConfiguration));
         var repaired = store.Load();
         if (repaired.Any(x => string.IsNullOrWhiteSpace(x.Target)))
             repaired = store.Load(explicitRetry: true);
-        Check(repaired.Count == 4 && repaired.All(x => !string.IsNullOrWhiteSpace(x.Target)), "Repairs all four existing empty targets");
+        Check(repaired.Count == 5 && repaired.All(x => !string.IsNullOrWhiteSpace(x.Target)), "Repairs all four existing empty targets");
         foreach (var item in repaired) Console.WriteLine($"{item.Id}: {item.Target}");
         Check(new ConfigurationStore(file).Load().SequenceEqual(repaired), "Repairs persist after reopening the file");
     }
@@ -102,3 +102,33 @@ ApplicationLauncher.FocusOrLaunch(example, _ => true, launches.Add);
 Check(launches.Count == 0, "A matched window suppresses duplicate launches");
 ApplicationLauncher.FocusOrLaunch(example, _ => false, launches.Add);
 Check(launches.Count == 1 && launches[0] == example, "An unmatched app launches exactly once");
+
+var migrated = LauncherPresets.Upgrade(new(1, [
+    new("spotify", "Music", "appId", "my.music", @"Assets\Graphite\Music.ico"),
+    new("chatgpt", "Assistant", "appId", "my.chat", "personal.ico"),
+    new("palette", "User shortcut", "path", "custom.exe", "shortcut.ico"),
+]));
+Check(migrated.Version == 2 && migrated.Launchers[0].Kind == "palette" &&
+      migrated.Launchers.Select(x => x.Id).Distinct().Count() == 4, "Upgrade handles existing IDs");
+Check(migrated.Launchers[1] == new LauncherEntry("spotify", "Music", "appId", "my.music", "graphite:spotify") &&
+      migrated.Launchers[2].IconPath == "personal.ico", "Only stock icons change during upgrade");
+Check(Indicators.Media("Chrome", "Track - YouTube", "") == "youtube" &&
+      Indicators.Media("Chrome", "Track", "") == "googlechrome" &&
+      Indicators.Media("Spotify", "Track", "") == "spotify", "Media source identification respects available metadata");
+Check(Indicators.Device("iPhone") == "phone" && Indicators.Device("MX Master 3S") == "mouse" &&
+      Indicators.Device("HID Keyboard") == "keyboard" && Indicators.Device("Headphones") == "headphones", "Device-specific indicators");
+var scratch = Directory.CreateTempSubdirectory("GraphiteEditor");
+var path = Path.Combine(scratch.FullName, "launchers.json");
+try
+{
+    var store = new ConfigurationStore(path);
+    migrated.Launchers.RemoveAt(0);
+    migrated.Launchers.Reverse();
+    store.Save(migrated);
+    Check(store.Load().SequenceEqual(migrated.Launchers), "Ordering and palette removal survive reload");
+    var snapshot = File.ReadAllText(path);
+    File.AppendAllText(path, " ");
+    try { store.Save(migrated, snapshot); throw new Exception("Edit conflict undetected"); }
+    catch (IOException) { Check(File.ReadAllText(path) == snapshot + " ", "Stale saves preserve other edits"); }
+}
+finally { File.Delete(path); scratch.Delete(); }

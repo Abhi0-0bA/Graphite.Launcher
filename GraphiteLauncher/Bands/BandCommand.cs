@@ -1,4 +1,5 @@
 using System;
+using GraphiteLauncher.Artwork;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.CommandPalette.Extensions;
@@ -14,7 +15,7 @@ internal sealed partial class BandCommand : InvokableCommand
     {
         Id = "org.graphite.launcher." + id;
         Name = name;
-        Icon = new IconInfo(glyph);
+        Icon = GraphiteIcons.For("graphite:" + glyph);
         _invoke = invoke;
     }
 

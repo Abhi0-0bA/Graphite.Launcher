@@ -1,0 +1,123 @@
+using System;
+using System.Collections.Concurrent;
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using GraphiteLauncher.Editor;
+using Microsoft.CommandPalette.Extensions.Toolkit;
+
+namespace GraphiteLauncher.Artwork;
+
+internal static class GraphiteIcons
+{
+    private static readonly ConcurrentDictionary<string, BitmapSource> Cache = new(StringComparer.Ordinal);
+    internal const string Prefix = "graphite:";
+
+    internal static IconInfo For(string value)
+    {
+        if (!value.StartsWith(Prefix, StringComparison.Ordinal))
+        {
+            var path = Environment.ExpandEnvironmentVariables(value);
+            if (!Path.IsPathRooted(path)) path = Path.Combine(AppContext.BaseDirectory, path);
+            return new IconInfo(File.Exists(path) ? path : "\uE756");
+        }
+        return Encode(Image(value[Prefix.Length..]));
+    }
+
+    internal static BitmapSource Image(string name) => Cache.GetOrAdd(name,
+        key => Desktop.Dispatcher.Invoke(() => Render(key)));
+
+    internal static IconInfo Clock(DateTime local) =>
+        Encode(Desktop.Dispatcher.Invoke(() => Render("clock", local)));
+
+    private static IconInfo Encode(BitmapSource bitmap)
+    {
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        var stream = new MemoryStream();
+        encoder.Save(stream);
+        stream.Position = 0;
+        return IconInfo.FromStream(stream.AsRandomAccessStream());
+    }
+
+    // Coordinates are in a 24-unit square. The transport glyphs have extra optical padding.
+    internal static BitmapSource Render(string name, DateTime time = default)
+    {
+        var visual = new DrawingVisual();
+        var ink = new SolidColorBrush(Color.FromRgb(232, 232, 232));
+        var pen = new Pen(ink, 1.95) { StartLineCap = PenLineCap.Round,
+            EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
+        using (var dc = visual.RenderOpen())
+        {
+            dc.PushTransform(new ScaleTransform(4, 4));
+            void Draw(string path, bool fill = false) =>
+                dc.DrawGeometry(fill ? ink : null, fill ? null : pen, Geometry.Parse(path));
+            var mark = BrandPaths.Get(name);
+            if (mark is not null)
+            {
+                dc.PushTransform(new ScaleTransform(0.91, 0.91, 12, 12));
+                Draw(mark, true);
+                dc.Pop();
+            }
+            else switch (name)
+            {
+                case "command":
+                    Draw("M8.7 8.7H5.6A3.1 3.1 0 1 1 8.7 5.6V18.4A3.1 3.1 0 1 1 5.6 15.3H18.4A3.1 3.1 0 1 1 15.3 18.4V5.6A3.1 3.1 0 1 1 18.4 8.7Z");
+                    break;
+                case "previous":
+                case "next":
+                    if (name == "previous") dc.PushTransform(new ScaleTransform(-1, 1, 12, 12));
+                    Draw("M5 6.9Q5 5 6.9 6L14.4 10.9Q16 12 14.4 13.1L6.9 18Q5 19 5 17.1Z", true);
+                    Draw("M18.2 6.3V17.7");
+                    if (name == "previous") dc.Pop();
+                    break;
+                case "play":
+                    Draw("M6.8 5.9Q6.8 3.7 9 4.9L18.9 10.7Q21 12 18.9 13.3L9 19.1Q6.8 20.3 6.8 18.1Z", true);
+                    break;
+                case "pause":
+                    dc.DrawRoundedRectangle(ink, null, new Rect(6, 5, 4, 14), 1.6, 1.6);
+                    dc.DrawRoundedRectangle(ink, null, new Rect(14, 5, 4, 14), 1.6, 1.6);
+                    break;
+                case "muted":
+                case "volume":
+                case "quiet":
+                    Draw("M3 10Q3 9 4 9H7L11 5.4Q12.5 4 12.5 6V18Q12.5 20 11 18.6L7 15H4Q3 15 3 14Z");
+                    if (name == "muted") Draw("M16.5 10L21 14.5M21 10L16.5 14.5");
+                    else
+                    {
+                        Draw("M16.2 9Q18.5 12 16.2 15");
+                        if (name == "volume") Draw("M19 6.6Q23.8 12 19 17.4");
+                    }
+                    break;
+                case "music": Draw("M9 17V6L20 4V15M9 9L20 7M9 17A3.2 2.6 0 1 1 8.99 16.9M20 15A3.2 2.6 0 1 1 19.99 14.9"); break;
+                case "wifi": Draw("M2 8Q12 0 22 8M5.5 12Q12 6.6 18.5 12M9 15.7Q12 13 15 15.7"); dc.DrawEllipse(ink, null, new Point(12, 19), 1.4, 1.4); break;
+                case "bluetooth": Draw("M6 7L17.5 16.5L12 21V3L17.5 7.5L6 17"); break;
+                case "mouse": dc.DrawRoundedRectangle(null, pen, new Rect(5, 2, 14, 20), 7, 7); Draw("M12 6V9"); break;
+                case "phone": dc.DrawRoundedRectangle(null, pen, new Rect(5.5, 2, 13, 20), 3, 3); Draw("M10.5 18.5H13.5"); break;
+                case "keyboard":
+                    dc.DrawRoundedRectangle(null, pen, new Rect(1.5, 5, 21, 14), 3, 3);
+                    Draw("M8 15H16");
+                    for (int x = 6; x <= 18; x += 4) Draw($"M{x} 9V9.2M{x} 12V12.2");
+                    break;
+                case "headphones": Draw("M3 15V11A9 9 0 0 1 21 11V15M3 13H6Q8 13 8 15V18Q8 20 6 20H5Q3 20 3 18ZM21 13H18Q16 13 16 15V18Q16 20 18 20H19Q21 20 21 18Z"); break;
+                case "bell": Draw("M5.5 10A6.5 6.5 0 0 1 18.5 10Q18.5 14 20.5 16Q21.5 18 18 18H6Q2.5 18 3.5 16Q5.5 14 5.5 10M10 21Q12 22.6 14 21"); break;
+                case "battery": dc.DrawRoundedRectangle(null, pen, new Rect(1.5, 6.5, 18, 11), 3, 3); Draw("M22.5 10.5V13.5"); break;
+                case "clock":
+                    dc.DrawEllipse(null, pen, new Point(12, 12), 10, 10);
+                    void Hand(double angle, double length) => dc.DrawLine(pen, new Point(12, 12),
+                        new Point(12 + length * Math.Sin(angle), 12 - length * Math.Cos(angle)));
+                    Hand((time.Hour + time.Minute / 60d) * Math.PI / 6, 4.7);
+                    Hand(time.Minute * Math.PI / 30, 7.3);
+                    break;
+                case "browser": dc.DrawEllipse(null, pen, new Point(12, 12), 10, 10); dc.DrawEllipse(null, pen, new Point(12, 12), 4.6, 10); Draw("M2 12H22"); break;
+                default: dc.DrawRoundedRectangle(null, pen, new Rect(3, 3, 18, 18), 5, 5); Draw("M8 12H16M12 8V16"); break;
+            }
+            dc.Pop();
+        }
+        var bitmap = new RenderTargetBitmap(96, 96, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        bitmap.Freeze();
+        return bitmap;
+    }
+}

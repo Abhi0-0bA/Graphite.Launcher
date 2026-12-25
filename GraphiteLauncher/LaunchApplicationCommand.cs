@@ -1,5 +1,5 @@
 using System;
-using System.IO;
+using GraphiteLauncher.Artwork;
 using System.Linq;
 using GraphiteLauncher.Models;
 using GraphiteLauncher.Services;
@@ -19,15 +19,18 @@ internal sealed partial class LaunchApplicationCommand : InvokableCommand
         _store = store;
         Id = "org.graphite.launcher.app." + entry.Id;
         Name = entry.Name;
-        var path = Environment.ExpandEnvironmentVariables(entry.IconPath);
-        if (!Path.IsPathRooted(path)) path = Path.Combine(AppContext.BaseDirectory, path);
-        Icon = File.Exists(path) ? new IconInfo(path) : new IconInfo("\uE756");
+        Icon = GraphiteIcons.For(entry.IconPath);
     }
 
     public override ICommandResult Invoke()
     {
         try
         {
+            if (_entry.Kind == "palette")
+            {
+                Bands.BandCommand.Open("x-cmdpal://");
+                return CommandResult.KeepOpen();
+            }
             if (_entry.Kind == "appId" && string.IsNullOrWhiteSpace(_entry.Target))
             {
                 // A pinned command may outlive the list that originally created it.
@@ -36,7 +39,8 @@ internal sealed partial class LaunchApplicationCommand : InvokableCommand
                     return CommandResult.ShowToast(_store.Error ?? "Launcher removed. Reload Graphite Launcher.");
                 _entry = current;
             }
-            ApplicationLauncher.FocusOrLaunch(_entry, WindowFocus.TryFocus, ApplicationLauncher.Launch);
+            var launch = _entry.Kind == "browser" ? _entry with { Kind = "path", Target = LauncherPresets.BrowserPath() } : _entry;
+            ApplicationLauncher.FocusOrLaunch(launch, WindowFocus.TryFocus, ApplicationLauncher.Launch);
             return CommandResult.Dismiss();
         }
         catch (Exception ex) { return CommandResult.ShowToast($"{_entry.Name}: {ex.Message}"); }

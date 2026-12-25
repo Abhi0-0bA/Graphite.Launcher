@@ -10,6 +10,7 @@ namespace GraphiteLauncher;
 
 public partial class GraphiteLauncherCommandsProvider : CommandProvider
 {
+    private readonly DockInteraction _interaction;
     private readonly MediaBand _media = new();
     private readonly SystemBand _system = new();
     private readonly ConfigurationStore _store = new(GetConfigurationPath());
@@ -27,6 +28,7 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
         _band = new WrappedDockItem([], Id + ".dock", "Graphite Launcher: Main Applications") { Icon = Icon };
         _commands = [new CommandItem(_page) { Title = DisplayName }];
         Reload();
+        _interaction = new DockInteraction(_media);
     }
 
     private static string GetConfigurationPath()
@@ -46,7 +48,7 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
             _launchers = entries.Select(entry =>
             {
                 var command = new LaunchApplicationCommand(entry, _store);
-                return new ListItem(command) { Title = entry.Name, Icon = command.Icon };
+                return new ListItem(command) { Title = entry.Kind == "palette" ? DockInteraction.PaletteTitle : entry.Name, Subtitle = entry.Kind == "palette" ? entry.Name : "", Icon = command.Icon };
             }).ToArray();
             _band.Items = _launchers;
         }
@@ -64,14 +66,14 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
     public override ICommandItem[] GetDockBands() => [_band, _media.Band, _system.Band];
     public override void Dispose()
     {
+        _interaction.Dispose();
         _media.Dispose();
         _system.Dispose();
         base.Dispose();
         GC.SuppressFinalize(this);
     }
     public override ICommandItem? GetCommandItem(string id) =>
-        GetDockBands().Concat(_media.Band.Items).Concat(_system.Band.Items).Concat(_launchers)
+        GetDockBands().Concat(_media.Band.Items).Concat(_system.Band.Items).Concat(_launchers).Append(_system.DeviceDetails)
             .FirstOrDefault(x => x.Command?.Id == id) ??
         _commands.FirstOrDefault(x => x.Command?.Id == id);
 }
-
