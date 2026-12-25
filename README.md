@@ -2,7 +2,7 @@
 
 A native Microsoft PowerToys Command Palette extension for a personal application Dock with custom monochrome icons.
 
-**Status:** v0.1 development preview. The native C# compile-only check passes with 0 warnings and 0 errors using .NET SDK 10.0.405 and the NuGet SDK metadata. MSIX packaging remains blocked by missing Windows SDK UAP 10.0.26100.0 files (APPX3217); live Dock verification is still pending. This is not yet a release.
+**Status:** v0.1 development preview. The x64 Debug MSIX package builds successfully using .NET SDK 10.0.405 and Windows SDK 10.0.26100.0 (0 errors, 2 packaging warnings). The package has been inspected for its executable, Command Palette registration, and all four bundled icons and their license. It is an unsigned development package; deployment and live Dock verification are still pending. This is not yet a release.
 
 ## Features
 
@@ -22,14 +22,14 @@ A native Microsoft PowerToys Command Palette extension for a personal applicatio
 4. Choose Debug and x64 or ARM64 to match your device, then Build > Deploy GraphiteLauncher (the packaged profile).
 5. In Command Palette run Reload, open Graphite Launcher, and pin its Dock band. For changes to launchers.json, use Reload launchers inside the extension.
 
-A command-line compilation can be attempted with:
+Build an unsigned x64 development MSIX from a Windows terminal:
 
 ```powershell
 dotnet restore GraphiteLauncher.sln
-dotnet build GraphiteLauncher.sln -c Debug -p:Platform=x64 -p:AppxPackageSigningEnabled=false
+dotnet build GraphiteLauncher/GraphiteLauncher.csproj -c Debug -p:Platform=x64 -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=false -p:AppxBundle=Never
 ```
 
-The manifest presently uses a development publisher identity (CN=Graphite Launcher Development). For distributing an MSIX, use a trusted signing certificate whose subject exactly matches the manifest publisher. Do not commit signing keys or install untrusted certificates. A successful build alone is not the same as deploying.
+The manifest presently uses a development publisher identity (CN=Graphite Launcher Development). For distributing an MSIX, use a trusted signing certificate whose subject exactly matches the manifest publisher. Do not commit signing keys or install untrusted certificates. A successful build alone is not the same as deploying. The generated local test package is under GraphiteLauncher/AppPackages. The verified development build produced APPX1707 (extension SDK WinMD has no implementation metadata) and a missing mspdbcmf.exe warning (no symbols package). Runtime registration still requires testing; use Visual Studio Deploy with the packaged profile for local development, without changing the package publisher identity.
 
 ## Configuration
 
