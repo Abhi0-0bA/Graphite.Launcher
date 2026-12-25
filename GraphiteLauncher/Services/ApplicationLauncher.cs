@@ -7,7 +7,18 @@ namespace GraphiteLauncher.Services;
 
 internal static class ApplicationLauncher
 {
-    public static void Launch(LauncherEntry entry)
+    public static void Launch(LauncherEntry entry) =>
+        Launch(entry, PackagedAppActivation.TryActivate, LaunchViaShell);
+
+    private static void LaunchViaShell(string target)
+    {
+        var explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+        var info = new ProcessStartInfo(explorer) { UseShellExecute = false };
+        info.ArgumentList.Add("shell:AppsFolder\\" + target);
+        Process.Start(info)?.Dispose();
+    }
+
+    internal static void Launch(LauncherEntry entry, Func<string, bool> activate, Action<string> fallback)
     {
         if (string.IsNullOrWhiteSpace(entry.Target))
             throw new InvalidOperationException("Application not detected. Set its target in launchers.json.");
@@ -15,10 +26,11 @@ internal static class ApplicationLauncher
         {
             if (entry.Target.Contains('\r') || entry.Target.Contains('\n') || entry.Target.Contains('"'))
                 throw new InvalidOperationException("Invalid application ID.");
-            var explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
-            var info = new ProcessStartInfo(explorer) { UseShellExecute = false };
-            info.ArgumentList.Add("shell:AppsFolder\\" + entry.Target);
-            Process.Start(info)?.Dispose();
+            // Packaged IDs have the form packageFamilyName!applicationId.
+            var separator = entry.Target.IndexOf('!');
+            if (separator > 0 && separator < entry.Target.Length - 1 && activate(entry.Target))
+                return;
+            fallback(entry.Target);
         }
         else if (entry.Kind == "path")
         {

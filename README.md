@@ -2,7 +2,7 @@
 
 A native Microsoft PowerToys Command Palette extension for a personal application Dock with custom monochrome icons.
 
-**Status:** v0.1.2 development preview. The x64 Debug MSIX builds successfully using .NET SDK 10.0.405 and Windows SDK 10.0.26100.0 (0 errors, 1 packaging warning in the latest build). The initial extension has been discovered in the Dock; actual application activation and the latest recovery behavior still require live testing. This is not yet a release.
+**Status:** v0.1.3 development preview. The x64 Debug MSIX builds successfully using .NET SDK 10.0.405 and Windows SDK 10.0.26100.0 (0 errors, 1 packaging warning in the latest build). Version 0.1.2 launched the four configured apps from the Dock. Version 0.1.3 tries Windows IApplicationActivationManager for packaged app IDs and uses the previous Explorer route if activation fails. Dock latency has not yet been measured. This is not yet a release.
 
 ## Features
 
@@ -76,6 +76,8 @@ dotnet run --project tests/GraphiteLauncher.SmokeTests -- --discover
 ```
 
 Use --repair-test on Windows with all four default apps installed to verify recovery and persistence in a temporary configuration. Omit both flags for synthetic tests only. The optional live test verifies that Windows Start app discovery returns entries, not that the apps launch from Command Palette.
+
+The optional --activate-files test opens Files through the direct Windows activation API and reports its HRESULT and elapsed request time. Run this in a normal Windows desktop session. The timer excludes discovery and does not measure time until the window is visible. The restricted build session returned access denied (0x80070005).
 
 ## Project structure
 

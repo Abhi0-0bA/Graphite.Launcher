@@ -73,3 +73,26 @@ if (args.Contains("--repair-test"))
         folder.Delete();
     }
 }
+
+var example = new LauncherEntry("demo", "Demo", "appId", "example_family!App", "");
+var direct = new List<string>();
+var shell = new List<string>();
+bool Activate(string id) { direct.Add(id); return true; }
+ApplicationLauncher.Launch(example, Activate, shell.Add);
+Check(direct.Count == 1 && direct[0] == example.Target && shell.Count == 0,
+    "Successful direct activation skips Explorer");
+ApplicationLauncher.Launch(example, _ => false, shell.Add);
+Check(shell.Count == 1 && shell[0] == example.Target, "Rejected activation falls back exactly once");
+ApplicationLauncher.Launch(example with { Target = "Desktop.App" }, Activate, shell.Add);
+Check(direct.Count == 1 && shell.Count == 2 && shell[1] == "Desktop.App",
+    "Classic shell IDs retain their original launch path");
+
+if (args.Contains("--activate-files"))
+{
+    var target = AppDiscovery.FindUnique(AppDiscovery.Discover(20000), "Files");
+    Check(target.Contains('!'), "Found a unique packaged Files application");
+    var timer = System.Diagnostics.Stopwatch.StartNew();
+    var accepted = PackagedAppActivation.TryActivate(target, out var result);
+    Console.WriteLine($"Windows activation request returned in {timer.ElapsedMilliseconds} ms (HRESULT 0x{result:X8})");
+    Check(accepted, "Windows accepted direct Files activation");
+}
