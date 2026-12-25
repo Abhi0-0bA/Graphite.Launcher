@@ -19,7 +19,7 @@
 
   <ItemGroup>
     <Compile Include="..\tests\DesktopChecks.cs" Link="DesktopChecks.cs" Condition="'$(Configuration)'=='Debug'" />
-    <Content Include="Assets\Graphite\**\*" />
+    <Content Include="Assets\Graphite\**\*" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\SplashScreen.scale-200.png" />
     <Content Include="Assets\LockScreenLogo.scale-200.png" />
     <Content Include="Assets\Square150x150Logo.scale-200.png" />

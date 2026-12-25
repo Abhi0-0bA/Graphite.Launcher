@@ -4,6 +4,8 @@ using System.Linq;
 using GraphiteLauncher.Editor;
 using GraphiteLauncher.Models;
 using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using GraphiteLauncher.Artwork;
 using GraphiteLauncher.Bands;
 using GraphiteLauncher.Services;
@@ -39,6 +41,37 @@ internal static class DesktopChecks
         try { Console.WriteLine($"Default browser resolved: {File.Exists(LauncherPresets.BrowserPath())}"); }
         catch (Exception ex) { Console.WriteLine($"Browser unavailable: {ex.Message}"); }
     }
+    private static void CheckLayout(LauncherWindow editor)
+    {
+        var panel = (FrameworkElement)editor.Content;
+        panel.Measure(new Size(790, 520));
+        panel.Arrange(new Rect(0, 0, 790, 520));
+        panel.UpdateLayout();
+        if (editor.Rows.ActualWidth < 110 || editor.Art.ActualWidth < 100 ||
+            editor.SaveButton.ActualWidth < 80) throw new InvalidDataException("Editor layout");
+        if (Environment.GetEnvironmentVariable("GRAPHITE_TEST_PREVIEW") != "1") return;
+        var drawing = new DrawingVisual();
+        using (var ctx = drawing.RenderOpen())
+        {
+            ctx.DrawRectangle(editor.Background, null, new Rect(0, 0, 790, 590));
+            ctx.DrawRectangle(new VisualBrush(panel), null, new Rect(24, 20, panel.ActualWidth, panel.ActualHeight));
+            int x = 22;
+            foreach (var name in new[] { "command", "openai", "spotify", "claude", "youtube", "googlechrome", "firefox",
+                "previous", "play", "pause", "next", "volume", "quiet", "muted", "music", "wifi", "bluetooth",
+                "phone", "mouse", "keyboard", "headphones", "clock", "bell", "battery", "browser", "app" })
+            {
+                ctx.DrawImage(GraphiteIcons.Image(name), new Rect(x, 535, 24, 24));
+                x += 29;
+            }
+        }
+        var bitmap = new RenderTargetBitmap(790, 590, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(drawing);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var output = File.Create(Path.Combine(AppContext.BaseDirectory, "layout-test.png"));
+        encoder.Save(output);
+    }
+
     private static void CheckEditor()
     {
         var folder = Directory.CreateTempSubdirectory("GraphiteDesktopTest");
@@ -52,12 +85,25 @@ internal static class DesktopChecks
             var editor = new LauncherWindow(store);
             if (editor.Rows.Items.Count != 5 || editor.Preview.Source is null) throw new InvalidDataException("Editor state");
             editor.Rows.SelectedIndex = 2;
+            CheckLayout(editor);
             editor.Label.Text = "My player";
             editor.Down.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
             if (editor.Rows.SelectedIndex != 3 || editor.Label.Text != "My player") throw new InvalidDataException("Editor reorder");
             editor.Close();
             if (!store.Load().SequenceEqual(entries)) throw new InvalidDataException("Cancelled edit saved");
-            Console.WriteLine("PASS: Editor loads, previews, edits, reorders and cancels on a test profile.");
+            var save = new LauncherWindow(store);
+            save.Preset.SelectedItem = "Default browser";
+            save.AddButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            save.Label.Text = "My browser";
+            save.Art.SelectedItem = "Firefox";
+            save.Rows.SelectedIndex = 0;
+            save.RemoveButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            save.SaveButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            var updated = store.Load();
+            if (updated.Count != 5 || updated[^1].Kind != "browser" || updated[^1].Name != "My browser" ||
+                updated[^1].IconPath != "graphite:firefox" || updated[0].Id != entries[1].Id)
+                throw new InvalidDataException($"Editor save: {save.Status.Text}");
+            Console.WriteLine("PASS: Editor layout, reorder, cancel, add, remove, icon selection, save and reopen.");
         }
         finally { File.Delete(path); folder.Delete(); }
     }

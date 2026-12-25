@@ -14,7 +14,7 @@ using Microsoft.Win32;
 
 namespace GraphiteLauncher.Editor;
 
-internal partial class LauncherWindow : Window
+internal sealed partial class LauncherWindow : Window
 {
     private static readonly Dictionary<string, string> Icons = new()
     {
@@ -30,7 +30,7 @@ internal partial class LauncherWindow : Window
     private readonly ConfigurationStore _store;
     private readonly string _snapshot;
     private readonly List<LauncherEntry> _entries;
-    private IReadOnlyList<RegisteredApp> _apps = [];
+    private RegisteredApp[] _apps = [];
     private bool _updating;
     private static LauncherWindow? _active;
 
@@ -66,6 +66,7 @@ internal partial class LauncherWindow : Window
         Preset.ItemsSource = LauncherPresets.Names;
         Preset.SelectedIndex = LauncherPresets.Names.Length - 1;
         Art.ItemsSource = Icons.Keys;
+        Catalog.ItemsSource = new[] { new RegisteredApp("Finding installed apps…", "") };
         Rebuild(0);
         Status.Text = "Finding installed apps…";
         Loaded += LoadCatalog;
@@ -76,7 +77,7 @@ internal partial class LauncherWindow : Window
         Loaded -= LoadCatalog;
         _apps = await Task.Run(() => AppDiscovery.Discover(20000).OrderBy(x => x.Name).ToArray());
         _updating = true;
-        Catalog.ItemsSource = new[] { new RegisteredApp(_apps.Count == 0 ? "No installed apps found" : "Choose installed app…", "") }.Concat(_apps);
+        Catalog.ItemsSource = new[] { new RegisteredApp(_apps.Length == 0 ? "No installed apps found" : "Choose installed app…", "") }.Concat(_apps);
         _updating = false;
         TargetResolver.ResolveMissing(_entries, _apps);
         Display();
@@ -98,9 +99,9 @@ internal partial class LauncherWindow : Window
         catch (Exception) { return null; }
     }
 
-    private static FrameworkElement Row(LauncherEntry entry)
+    private static DockPanel Row(LauncherEntry entry)
     {
-        var panel = new DockPanel { Margin = new Thickness(3, 7, 3, 7) };
+        var panel = new DockPanel { Margin = new Thickness(3, 3, 3, 3) };
         panel.Children.Add(new Image { Width = 20, Height = 20, Source = PreviewFor(entry.IconPath),
             Margin = new Thickness(0, 0, 12, 0) });
         panel.Children.Add(new TextBlock { Text = string.IsNullOrWhiteSpace(entry.Name) ? "New shortcut" : entry.Name,
@@ -112,7 +113,7 @@ internal partial class LauncherWindow : Window
     {
         _updating = true;
         Rows.Items.Clear();
-        foreach (var item in _entries) Rows.Items.Add(new ListBoxItem { Content = Row(item) });
+        foreach (var item in _entries) Rows.Items.Add(new ListBoxItem { Content = Row(item), Padding = new Thickness(9, 4, 9, 4), MinHeight = 41 });
         Rows.SelectedIndex = Math.Min(index, _entries.Count - 1);
         if (Rows.SelectedItem != null) Rows.ScrollIntoView(Rows.SelectedItem);
         _updating = false;
@@ -168,11 +169,24 @@ internal partial class LauncherWindow : Window
         var item = _entries[Rows.SelectedIndex];
         var target = Target.Text.Trim();
         var kind = item.Kind;
-        if (sender == Target && kind is "appId" or "path")
+        if (sender == Target && kind is ("appId" or "path"))
             kind = Path.IsPathFullyQualified(Environment.ExpandEnvironmentVariables(target)) ? "path" : "appId";
         Update(item with { Name = Label.Text.Trim(), Target = target, IconPath = IconPath.Text.Trim(), Kind = kind }, false);
         Heading.Text = Label.Text;
-        if (sender == IconPath) Preview.Source = PreviewFor(IconPath.Text.Trim());
+        if (sender == IconPath)
+        {
+            Preview.Source = PreviewFor(IconPath.Text.Trim());
+            _updating = true;
+            Art.SelectedItem = Icons.FirstOrDefault(x => x.Value == IconPath.Text.Trim()).Key ?? "Custom icon";
+            _updating = false;
+        }
+        if (sender == Target)
+        {
+            _updating = true;
+            Catalog.SelectedIndex = 0;
+            Kind.Text = kind == "path" ? "Executable or Windows shortcut" : "Registered application";
+            _updating = false;
+        }
         Status.Text = "Unsaved changes";
     }
 
