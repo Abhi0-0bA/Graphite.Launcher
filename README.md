@@ -2,17 +2,27 @@
 
 A native Microsoft PowerToys Command Palette extension for a personal application Dock with custom monochrome icons.
 
-**Status:** v0.1.3 development preview. The x64 Debug MSIX builds successfully using .NET SDK 10.0.405 and Windows SDK 10.0.26100.0 (0 errors, 1 packaging warning in the latest build). Version 0.1.2 launched the four configured apps from the Dock. Version 0.1.3 tries Windows IApplicationActivationManager for packaged app IDs and uses the previous Explorer route if activation fails. Dock latency has not yet been measured. This is not yet a release.
+**Status:** v0.2.0 development preview. The x64 Debug MSIX builds successfully using .NET SDK 10.0.405 and Windows SDK 10.0.26100.0 (0 errors, 1 packaging warning in the latest build). Version 0.1.2 launched the four configured apps from the Dock. Version 0.1.3 tries Windows IApplicationActivationManager for packaged app IDs and uses the previous Explorer route if activation fails. Dock latency has not yet been measured. This is not yet a release.
 
 ## Features
 
-- One native pinnable Dock band, built with the Command Palette extension SDK.
+- Three independently pinnable native Dock bands.
 - Four initial launchers: Windows Terminal, Spotify, ChatGPT and Files.
 - Windows Start app catalog discovery for registered application IDs; no machine-specific IDs are baked into the defaults.
 - Direct launches for conventional executables and shortcuts.
 - Local editable JSON for launcher targets, custom icons and display order.
 - Stable provider, page, Dock band, and launcher IDs.
 - Native Command Palette appearance; no taskbar replacements or system theme patches.
+
+## Dock bands
+
+Use Edit Dock and choose a band for each position. Save the layout after adding the bands.
+
+- **Graphite Launcher: Main Applications** preserves the original band ID. Visible top-level windows are matched by process app ID or full executable path, restored if minimized, and brought forward when Windows permits. An existing match flashes if Windows denies focus. Tray-only apps, shortcuts, and apps with hosted or inaccessible windows can fall back to normal launch.
+- **Graphite Launcher: Media player controls** sends system previous, play/pause, next, volume down, mute, and volume up keys. The title follows the Windows media session and can be clicked for artist and full title. The installed SDK exposes no wheel callback on individual buttons. Volume changes apply to the system output.
+- **Graphite Launcher: System info** opens Wi-Fi and Bluetooth settings, displays device battery data when Windows reports it, and includes the computer charge, local clock and Notification Center (Win+N). Click the device indicator for names and charge details. The battery and clock open their respective settings.
+
+Media data refreshes every three seconds, system status every five seconds and Bluetooth data roughly once per minute while the provider is running. The package requests globalMediaControl and bluetooth. The new bands and native window focus still require desktop verification.
 
 ## Development
 

@@ -1,5 +1,5 @@
 using System;
-using System.Diagnostics;
+using GraphiteLauncher.Bands;
 using System.IO;
 using System.Linq;
 using GraphiteLauncher.Services;
@@ -10,6 +10,8 @@ namespace GraphiteLauncher;
 
 public partial class GraphiteLauncherCommandsProvider : CommandProvider
 {
+    private readonly MediaBand _media = new();
+    private readonly SystemBand _system = new();
     private readonly ConfigurationStore _store = new(GetConfigurationPath());
     private readonly GraphiteLauncherPage _page;
     private readonly WrappedDockItem _band;
@@ -22,7 +24,7 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
         Id = "org.graphite.launcher";
         Icon = IconHelpers.FromRelativePath("Assets/Graphite/Terminal.ico");
         _page = new GraphiteLauncherPage();
-        _band = new WrappedDockItem([], Id + ".dock", DisplayName) { Icon = Icon };
+        _band = new WrappedDockItem([], Id + ".dock", "Graphite Launcher: Main Applications") { Icon = Icon };
         _commands = [new CommandItem(_page) { Title = DisplayName }];
         Reload();
     }
@@ -59,9 +61,17 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
     }
 
     public override ICommandItem[] TopLevelCommands() => _commands;
-    public override ICommandItem[] GetDockBands() => [_band];
+    public override ICommandItem[] GetDockBands() => [_band, _media.Band, _system.Band];
+    public override void Dispose()
+    {
+        _media.Dispose();
+        _system.Dispose();
+        base.Dispose();
+        GC.SuppressFinalize(this);
+    }
     public override ICommandItem? GetCommandItem(string id) =>
-        _launchers.FirstOrDefault(x => x.Command?.Id == id) ??
-        (_band.Command?.Id == id ? _band : _commands.FirstOrDefault(x => x.Command?.Id == id));
+        GetDockBands().Concat(_media.Band.Items).Concat(_system.Band.Items).Concat(_launchers)
+            .FirstOrDefault(x => x.Command?.Id == id) ??
+        _commands.FirstOrDefault(x => x.Command?.Id == id);
 }
 

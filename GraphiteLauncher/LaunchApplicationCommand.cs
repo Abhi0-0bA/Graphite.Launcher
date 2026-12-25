@@ -36,7 +36,7 @@ internal sealed partial class LaunchApplicationCommand : InvokableCommand
                     return CommandResult.ShowToast(_store.Error ?? "Launcher removed. Reload Graphite Launcher.");
                 _entry = current;
             }
-            ApplicationLauncher.Launch(_entry);
+            ApplicationLauncher.FocusOrLaunch(_entry, WindowFocus.TryFocus, ApplicationLauncher.Launch);
             return CommandResult.Dismiss();
         }
         catch (Exception ex) { return CommandResult.ShowToast($"{_entry.Name}: {ex.Message}"); }

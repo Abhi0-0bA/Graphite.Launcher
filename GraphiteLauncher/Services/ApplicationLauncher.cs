@@ -7,6 +7,11 @@ namespace GraphiteLauncher.Services;
 
 internal static class ApplicationLauncher
 {
+    internal static void FocusOrLaunch(LauncherEntry entry, Func<LauncherEntry, bool> focus, Action<LauncherEntry> launch)
+    {
+        if (!focus(entry)) launch(entry);
+    }
+
     public static void Launch(LauncherEntry entry) =>
         Launch(entry, PackagedAppActivation.TryActivate, LaunchViaShell);
 

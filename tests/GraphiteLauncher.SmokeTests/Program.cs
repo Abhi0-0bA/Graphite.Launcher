@@ -96,3 +96,9 @@ if (args.Contains("--activate-files"))
     Console.WriteLine($"Windows activation request returned in {timer.ElapsedMilliseconds} ms (HRESULT 0x{result:X8})");
     Check(accepted, "Windows accepted direct Files activation");
 }
+
+var launches = new List<LauncherEntry>();
+ApplicationLauncher.FocusOrLaunch(example, _ => true, launches.Add);
+Check(launches.Count == 0, "A matched window suppresses duplicate launches");
+ApplicationLauncher.FocusOrLaunch(example, _ => false, launches.Add);
+Check(launches.Count == 1 && launches[0] == example, "An unmatched app launches exactly once");
