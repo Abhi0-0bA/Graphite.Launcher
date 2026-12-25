@@ -81,6 +81,7 @@ internal static class GraphiteIcons
                     }
                     break;
                 case "music": Draw("M9 17V6L20 4V15M9 9L20 7M9 17A3.2 2.6 0 1 1 8.99 16.9M20 15A3.2 2.6 0 1 1 19.99 14.9"); break;
+                case "tray": Draw("M5 15.5L12 8.5L19 15.5"); break;
                 case "wifi": Draw("M2 8Q12 0 22 8M5.5 12Q12 6.6 18.5 12M9 15.7Q12 13 15 15.7"); dc.DrawEllipse(ink, null, new Point(12, 19), 1.4, 1.4); break;
                 case "bluetooth": Draw("M6 7L17.5 16.5L12 21V3L17.5 7.5L6 17"); break;
                 case "mouse": dc.DrawRoundedRectangle(null, pen, new Rect(5, 2, 14, 20), 7, 7); Draw("M12 6V9"); break;

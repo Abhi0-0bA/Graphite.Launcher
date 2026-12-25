@@ -10,7 +10,7 @@ internal sealed partial class GraphiteLauncherPage : ListPage
     public GraphiteLauncherPage()
     {
         Id = "org.graphite.launcher.page";
-        Icon = IconHelpers.FromRelativePath("Assets/Graphite/Terminal.ico");
+        Icon = IconHelpers.FromRelativePath("Assets/Graphite/Graphite.ico");
         Title = "Graphite Launcher";
         Name = "Open";
     }

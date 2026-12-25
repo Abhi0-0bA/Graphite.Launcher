@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using GraphiteLauncher.Artwork;
 using GraphiteLauncher.Services;
+using GraphiteLauncher.Models;
 using Microsoft.CommandPalette.Extensions.Toolkit;
 using Windows.ApplicationModel;
 using Windows.Media.Control;
@@ -15,6 +16,9 @@ namespace GraphiteLauncher.Bands;
 
 internal sealed partial class MediaBand : IDisposable
 {
+    private readonly BandLayout _layout;
+    private readonly ListItem _previous = Button("media.previous", "Previous track", "previous", () => Press(0xB1));
+    private readonly ListItem _next = Button("media.next", "Next track", "next", () => Press(0xB0));
     private readonly ListItem _toggle;
     private readonly ListItem _track;
     private readonly ListItem _volume;
@@ -33,15 +37,17 @@ internal sealed partial class MediaBand : IDisposable
         _track = Button("media.track", "Now playing", "music", () => { }, "No media");
         ((BandCommand)_track.Command!).Message = () => _track.Subtitle;
         _volume = Button("media.mute", "Graphite volume", "volume", () => Adjust(toggle: true), DockInteraction.VolumeTitle);
-        Band = new WrappedDockItem([
-            Button("media.previous", "Previous track", "previous", () => Press(0xB1)),
-            _toggle,
-            Button("media.next", "Next track", "next", () => Press(0xB0)),
-            _volume, _track
-        ], "org.graphite.launcher.media", "Graphite Launcher: Media player controls")
+        Band = new WrappedDockItem([_previous, _toggle, _next, _volume, _track], "org.graphite.launcher.media", "Graphite Launcher: Media player controls")
         { Icon = GraphiteIcons.For("graphite:music") };
+        _layout = new BandLayout(Band, "media");
         _timer = new Timer(state => _ = RefreshAsync(), null, 0, 1500);
     }
+
+    internal void Configure(ConfigurationStore store) => _layout.Apply(store.Media, store, target => target switch
+    {
+        "media.previous" => _previous, "media.next" => _next, "media.mute" => _volume,
+        "media.track" => _track, "media.toggle" => _toggle, _ => throw new ArgumentException(target),
+    });
 
     internal AudioEndpoint Adjust(bool toggle = false, int delta = 0)
     {
@@ -50,7 +56,7 @@ internal sealed partial class MediaBand : IDisposable
             var audio = AudioEndpoint.Read(toggle, delta);
             if (_volumeIcon != audio.Glyph)
             {
-                _volume.Icon = GraphiteIcons.For("graphite:" + audio.Glyph);
+                _layout.Icon(_volume, GraphiteIcons.For("graphite:" + audio.Glyph));
                 _volumeIcon = audio.Glyph;
             }
             _volume.Subtitle = $"Graphite volume · {(audio.Muted ? "Muted" : audio.Percent + "%")}";
@@ -70,7 +76,7 @@ internal sealed partial class MediaBand : IDisposable
             var playing = session?.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
             if (_playing != playing)
             {
-                _toggle.Icon = GraphiteIcons.For(playing ? "graphite:pause" : "graphite:play");
+                _layout.Icon(_toggle, GraphiteIcons.For(playing ? "graphite:pause" : "graphite:play"));
                 _playing = playing;
             }
             var metadata = session is null ? null : await session.TryGetMediaPropertiesAsync();
@@ -79,20 +85,21 @@ internal sealed partial class MediaBand : IDisposable
             var mark = Indicators.Media(id, title, metadata?.AlbumTitle);
             if (_source != id + "|" + mark)
             {
-                _track.Icon = await SourceIconAsync(id, mark);
+                _layout.Icon(_track, await SourceIconAsync(id, mark));
                 _source = id + "|" + mark;
             }
             _track.Subtitle = string.IsNullOrWhiteSpace(metadata?.Artist) ? title : $"{title} — {metadata.Artist}";
             var indices = StringInfo.ParseCombiningCharacters(title);
-            _track.Title = indices.Length > 24 ? title[..indices[23]] + "…" : title;
+            _layout.Value(_track, indices.Length > 24 ? title[..indices[23]] + "…" : title);
         }
         catch (Exception)
         {
             _manager = null;
-            _track.Title = _track.Subtitle = "Media unavailable";
+            _track.Subtitle = "Media unavailable";
+            _layout.Value(_track, _track.Subtitle);
             if (_source.Length != 0)
             {
-                _track.Icon = GraphiteIcons.For("graphite:music");
+                _layout.Icon(_track, GraphiteIcons.For("graphite:music"));
                 _source = "";
             }
         }

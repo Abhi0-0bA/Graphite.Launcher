@@ -10,14 +10,16 @@ namespace GraphiteLauncher;
 
 internal sealed partial class LaunchApplicationCommand : InvokableCommand
 {
+    private readonly string _prefix;
     private LauncherEntry _entry;
     private readonly ConfigurationStore _store;
 
-    public LaunchApplicationCommand(LauncherEntry entry, ConfigurationStore store)
+    public LaunchApplicationCommand(LauncherEntry entry, ConfigurationStore store, string prefix = "app")
     {
+        _prefix = prefix;
         _entry = entry;
         _store = store;
-        Id = "org.graphite.launcher.app." + entry.Id;
+        Id = "org.graphite.launcher." + prefix + "." + entry.Id;
         Name = entry.Name;
         Icon = GraphiteIcons.For(entry.IconPath);
     }
@@ -34,7 +36,8 @@ internal sealed partial class LaunchApplicationCommand : InvokableCommand
             if (_entry.Kind == "appId" && string.IsNullOrWhiteSpace(_entry.Target))
             {
                 // A pinned command may outlive the list that originally created it.
-                var current = _store.Load(explicitRetry: true).FirstOrDefault(x => x.Id == _entry.Id);
+                var apps = _store.Load(explicitRetry: true);
+                var current = (_prefix switch { "media.app" => _store.Media, "system.app" => _store.SystemInfo, _ => apps }).FirstOrDefault(x => x.Id == _entry.Id);
                 if (current is null)
                     return CommandResult.ShowToast(_store.Error ?? "Launcher removed. Reload Graphite Launcher.");
                 _entry = current;

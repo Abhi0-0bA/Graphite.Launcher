@@ -12,7 +12,7 @@
   <Identity
     Name="GraphiteLauncher"
     Publisher="CN=Graphite Launcher Development"
-    Version="0.3.0.0" />
+    Version="0.4.0.0" />
   <!-- When you're ready to publish your extension, you'll need to change the
        Publisher= to match your own identity -->
 
@@ -35,7 +35,7 @@
     <Application Id="App"
       Executable="$targetnametoken$.exe"
       EntryPoint="$targetentrypoint$">
-      <uap:VisualElements
+      <uap:VisualElements AppListEntry="default"
         DisplayName="Graphite Launcher"
         Description="Graphite Launcher"
         BackgroundColor="transparent"

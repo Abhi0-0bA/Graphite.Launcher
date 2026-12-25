@@ -25,6 +25,8 @@ internal sealed partial class SystemBand : IDisposable
     private readonly ListItem _battery = Button("system.battery", "Battery usage", "battery", () => Open("ms-settings:batterysaver-usagedetails"));
     private readonly ListItem _clock = Button("system.clock", "Date and time", "clock", () => Open("ms-settings:dateandtime"));
     private readonly ListItem _notifications = Button("system.notifications", "Notification center", "bell", () => Press(0x4E, windows: true));
+    private readonly ListItem _tray = Button("system.tray", "System tray", "tray", TrayMenu.Open);
+    private readonly BandLayout _layout;
     private readonly Timer _timer;
     private int _busy;
     private int _minute = -1;
@@ -39,8 +41,16 @@ internal sealed partial class SystemBand : IDisposable
         Band = new WrappedDockItem([_wifi, _bluetooth, _battery, _clock, _notifications],
             "org.graphite.launcher.system", "Graphite Launcher: System info")
         { Icon = GraphiteIcons.For("graphite:clock") };
+        _layout = new BandLayout(Band, "system");
         _timer = new Timer(_ => Update(), null, 0, 3000);
     }
+
+    internal void Configure(ConfigurationStore store) => _layout.Apply(store.SystemInfo, store, target => target switch
+    {
+        "system.wifi" => _wifi, "system.bluetooth" => _bluetooth, "system.devices" => _devices,
+        "system.battery" => _battery, "system.clock" => _clock, "system.notifications" => _notifications,
+        "system.tray" => _tray, _ => throw new ArgumentException(target),
+    });
 
     private void Update()
     {
@@ -50,15 +60,15 @@ internal sealed partial class SystemBand : IDisposable
             var minute = now.Hour * 60 + now.Minute;
             if (minute != _minute)
             {
-                _clock.Icon = GraphiteIcons.Clock(now);
+                _layout.Icon(_clock, GraphiteIcons.Clock(now));
                 _clock.Subtitle = now.ToString("f", CultureInfo.CurrentCulture);
                 _minute = minute;
             }
             var percent = PowerManager.RemainingChargePercent;
-            _battery.Title = PowerManager.BatteryStatus == BatteryStatus.NotPresent ? "AC" : $"{percent}%";
+            _layout.Value(_battery, PowerManager.BatteryStatus == BatteryStatus.NotPresent ? "AC" : $"{percent}%");
             _battery.Subtitle = PowerManager.BatteryStatus.ToString();
         }
-        catch (Exception) { _battery.Title = "—"; }
+        catch (Exception) { _layout.Value(_battery, "—"); }
         try
         {
             var profile = NetworkInformation.GetInternetConnectionProfile();
@@ -118,14 +128,14 @@ internal sealed partial class SystemBand : IDisposable
                     ((BandCommand)item.Command!).Message = () => detail;
                     return item;
                 });
-                Band.Items = [_wifi, _bluetooth, .. items, _battery, _clock, _notifications];
+                _layout.Devices(items.ToArray());
                 _deviceSignature = signature;
             }
         }
         catch (Exception)
         {
             _devices.Subtitle = _bluetooth.Subtitle = "Bluetooth battery data unavailable";
-            if (_deviceSignature.Length > 0) Band.Items = [_wifi, _bluetooth, _battery, _clock, _notifications];
+            if (_deviceSignature.Length > 0) _layout.Devices([]);
             _deviceSignature = "";
         }
         finally

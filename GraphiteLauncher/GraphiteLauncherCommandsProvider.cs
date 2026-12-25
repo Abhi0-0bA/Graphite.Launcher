@@ -29,14 +29,14 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
     {
         DisplayName = "Graphite Launcher";
         Id = "org.graphite.launcher";
-        Icon = IconHelpers.FromRelativePath("Assets/Graphite/Terminal.ico");
+        Icon = IconHelpers.FromRelativePath("Assets/Graphite/Graphite.ico");
         _page = new GraphiteLauncherPage();
         _band = new WrappedDockItem([], Id + ".dock", "Graphite Launcher: Main Applications") { Icon = Icon };
         var configure = new AnonymousCommand(() =>
         {
             _ = Desktop.Dispatcher.InvokeAsync(() => LauncherWindow.Open(_store.FilePath, modal: false));
-        }) { Name = "Configure Main Applications", Id = Id + ".configure", Icon = new IconInfo("\uE713") };
-        _configure = new ListItem(configure) { Title = configure.Name, Subtitle = "Choose apps, shortcuts, Dock order and icons" };
+        }) { Name = "Configure Graphite Launcher", Id = Id + ".configure", Icon = new IconInfo("\uE713") };
+        _configure = new ListItem(configure) { Title = configure.Name, Subtitle = "Edit Main Applications, Media Controls and System Info" };
         _commands = [new CommandItem(_page) { Title = DisplayName }, _configure];
         Reload();
         _interaction = new DockInteraction(_media);
@@ -77,11 +77,9 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
         var entries = _store.Load(resolveMissingTargets);
         if (_store.Error is null)
         {
-            _launchers = entries.Select(entry =>
-            {
-                var command = new LaunchApplicationCommand(entry, _store);
-                return new ListItem(command) { Title = entry.Kind == "palette" ? DockInteraction.PaletteTitle : entry.Name, Subtitle = entry.Kind == "palette" ? entry.Name : "", Icon = command.Icon };
-            }).ToArray();
+            _launchers = entries.Select(entry => BandLayout.App(entry, _store, "app")).ToArray();
+            _media.Configure(_store);
+            _system.Configure(_store);
             _band.Items = _launchers;
         }
 

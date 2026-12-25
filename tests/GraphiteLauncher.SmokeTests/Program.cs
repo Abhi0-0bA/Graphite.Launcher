@@ -126,7 +126,18 @@ try
     migrated.Launchers.Reverse();
     store.Save(migrated);
     Check(store.Load().SequenceEqual(migrated.Launchers), "Ordering and palette removal survive reload");
+    Check(store.Media.Count == 5 && store.SystemInfo.Count == 6, "Existing profiles receive default controls");
+    var v3 = new LauncherConfiguration(3, migrated.Launchers, [], [ControlPresets.SystemInfo[3] with { ShowLabel = false }]);
+    store.Save(v3, File.ReadAllText(path));
+    Check(store.Load().SequenceEqual(migrated.Launchers) && store.Media.Count == 0 &&
+        store.SystemInfo.Single().ShowLabel == false, "Empty bands and hidden labels survive saving");
     var snapshot = File.ReadAllText(path);
+    foreach (var invalid in new[] { v3 with { Media = [ControlPresets.SystemInfo[0]] },
+        v3 with { Media = [ControlPresets.Media[0], ControlPresets.Media[0] with { Id = "repeat" }] } })
+    {
+        try { store.Save(invalid, snapshot); throw new InvalidOperationException("Unexpected control accepted"); }
+        catch (InvalidDataException) { Check(File.ReadAllText(path) == snapshot, "Invalid control leaves profile intact"); }
+    }
     File.AppendAllText(path, " ");
     try { store.Save(migrated, snapshot); throw new InvalidOperationException("Edit conflict undetected"); }
     catch (IOException) { Check(File.ReadAllText(path) == snapshot + " ", "Stale saves preserve other edits"); }

@@ -18,7 +18,7 @@ internal static class DesktopChecks
     internal static void Run()
     {
         string[] glyphs = ["command", "openai", "spotify", "claude", "youtube", "googlechrome", "firefox",
-            "previous", "play", "pause", "next", "volume", "quiet", "muted", "music", "wifi", "bluetooth",
+            "previous", "play", "pause", "next", "volume", "quiet", "muted", "music", "wifi", "tray", "bluetooth",
             "phone", "mouse", "keyboard", "headphones", "clock", "bell", "battery", "browser", "app"];
         foreach (var glyph in glyphs)
         {
@@ -110,6 +110,12 @@ internal static class DesktopChecks
             editor.Label.Text = "My player";
             editor.Down.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
             if (editor.Rows.SelectedIndex != 3 || editor.Label.Text != "My player") throw new InvalidDataException("Editor reorder");
+            editor.MediaTab.IsChecked = true;
+            if (editor.Rows.Items.Count != 5 || editor.Art.SelectedItem as string != "Automatic")
+                throw new InvalidDataException("Media presets");
+            editor.ActionPicker.SelectedIndex = 2;
+            editor.SystemTab.IsChecked = true;
+            editor.RemoveButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
             editor.Close();
             if (!store.Load().SequenceEqual(entries)) throw new InvalidDataException("Cancelled edit saved");
             var save = new LauncherWindow(store);
@@ -119,11 +125,38 @@ internal static class DesktopChecks
             save.Art.SelectedItem = "Firefox";
             save.Rows.SelectedIndex = 0;
             save.RemoveButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            save.MediaTab.IsChecked = true;
+            if (save.ActionPicker.SelectedIndex != 0) throw new InvalidDataException("Cancelled swap saved");
+            save.Rows.SelectedIndex = 1;
+            save.Label.Text = "Playback";
+            save.Art.SelectedItem = "Spotify";
+            save.Up.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            save.SystemTab.IsChecked = true;
+            if (save.Rows.Items.Count != 6) throw new InvalidDataException("System presets");
+            save.Preset.SelectedItem = "System tray";
+            save.AddButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            save.Preset.SelectedItem = "Default browser";
+            save.AddButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            save.MediaTab.IsChecked = true;
+            if (save.Label.Text != "Playback") throw new InvalidDataException("Lost unsaved edits");
+            CheckLayout(save);
             save.SaveButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
             var updated = store.Load();
             if (updated.Count != 5 || updated[^1].Kind != "browser" || updated[^1].Name != "My browser" ||
                 updated[^1].IconPath != "graphite:firefox" || updated[0].Id != entries[1].Id)
                 throw new InvalidDataException($"Editor save: {save.Status.Text}");
+            if (store.Media[0].Name != "Playback" || store.Media[0].IconPath != "graphite:spotify" ||
+                store.SystemInfo[^2].Target != "system.tray" || store.SystemInfo[^1].Kind != "browser")
+                throw new InvalidDataException("Control configuration lost");
+            using var media = new MediaBand();
+            using var system = new SystemBand();
+            media.Configure(store);
+            system.Configure(store);
+            if (media.Band.Items[0].Command?.Id != "org.graphite.launcher.media.toggle" ||
+                system.Band.Items[^2].Command?.Id != "org.graphite.launcher.system.tray" ||
+                system.Band.Items[^1].Command?.Id != "org.graphite.launcher.system.app.browser")
+                throw new InvalidDataException("Configured command identities");
+            Console.WriteLine("PASS: Band tabs, action swap, custom icon, system tray preset, cross-tab save and stable IDs.");
             Console.WriteLine("PASS: Editor layout, reorder, cancel, add, remove, icon selection, save and reopen.");
         }
         finally { File.Delete(path); folder.Delete(); }

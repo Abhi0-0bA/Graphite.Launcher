@@ -10,6 +10,8 @@ namespace GraphiteLauncher.Services;
 internal sealed class ConfigurationStore
 {
     private static readonly string[] DefaultNames = ["Command Palette", "Windows Terminal", "Spotify", "ChatGPT", "Files"];
+    internal List<LauncherEntry> Media { get; private set; } = [.. ControlPresets.Media];
+    internal List<LauncherEntry> SystemInfo { get; private set; } = [.. ControlPresets.SystemInfo];
     public string FilePath { get; }
     public string? Error { get; private set; }
 
@@ -23,9 +25,11 @@ internal sealed class ConfigurationStore
             if (!File.Exists(FilePath))
             {
                 var apps = AppDiscovery.Discover();
-                var defaults = new LauncherConfiguration(2, DefaultNames
-                    .Select(name => LauncherPresets.Create(name, apps)).ToList());
+                var defaults = new LauncherConfiguration(3, DefaultNames
+                    .Select(name => LauncherPresets.Create(name, apps)).ToList(), [.. ControlPresets.Media], [.. ControlPresets.SystemInfo]);
                 Save(defaults);
+                Media = [.. ControlPresets.Media];
+                SystemInfo = [.. ControlPresets.SystemInfo];
                 return defaults.Launchers;
             }
 
@@ -33,20 +37,23 @@ internal sealed class ConfigurationStore
             var config = JsonSerializer.Deserialize(original,
                 LauncherJsonContext.Default.LauncherConfiguration)
                 ?? throw new InvalidDataException("Configuration is empty.");
-            if (config.Version is not (1 or 2) || config.Launchers is null)
-                throw new InvalidDataException("Expected version 1 or 2 and a launchers array.");
+            if (config.Version is not (1 or 2 or 3) || config.Launchers is null)
+                throw new InvalidDataException("Expected version 1, 2 or 3 and a launchers array.");
             Validate(config);
             var changed = config.Version == 1;
             if (changed) config = LauncherPresets.Upgrade(config);
             // Repair existing blank targets at startup. Retry on demand with a longer timeout.
 
-            if (config.Launchers.Any(x =>
+            var lists = new[] { config.Launchers, config.Media ?? [], config.SystemInfo ?? [] };
+            if (lists.SelectMany(x => x).Any(x =>
                 x.Kind == "appId" && string.IsNullOrWhiteSpace(x.Target)))
             {
                 var apps = AppDiscovery.Discover(timeoutMs: explicitRetry ? 20000 : 8000);
-                changed |= TargetResolver.ResolveMissing(config.Launchers, apps);
+                foreach (var list in lists) changed |= TargetResolver.ResolveMissing(list, apps);
             }
             if (changed) Save(config, original);
+            Media = config.Media ?? [.. ControlPresets.Media];
+            SystemInfo = config.SystemInfo ?? [.. ControlPresets.SystemInfo];
             return config.Launchers;
         }
         catch (Exception ex)
@@ -58,13 +65,24 @@ internal sealed class ConfigurationStore
 
     private static void Validate(LauncherConfiguration config)
     {
+        ValidateList(config.Launchers, []);
+        ValidateList(config.Media ?? [], ControlPresets.Media);
+        ValidateList(config.SystemInfo ?? [], ControlPresets.SystemOptions);
+    }
+
+    private static void ValidateList(List<LauncherEntry> entries, LauncherEntry[] controls)
+    {
+        var targets = new HashSet<string>();
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var item in config.Launchers)
+        foreach (var item in entries)
         {
             if (item is null || string.IsNullOrWhiteSpace(item.Id) ||
                 !item.Id.All(c => char.IsAsciiLetterOrDigit(c) || c == '-' || c == '_') ||
                 !ids.Add(item.Id) || string.IsNullOrWhiteSpace(item.Name) ||
-                item.Kind is not ("appId" or "path" or "palette" or "browser") || item.Target is null || item.IconPath is null)
+                item.Target is null || item.IconPath is null ||
+                (item.Kind == "control"
+                    ? !controls.Any(c => c.Target == item.Target) || !targets.Add(item.Target)
+                    : item.Kind is not ("appId" or "path" or "palette" or "browser")))
                 throw new InvalidDataException("Each launcher needs a unique ID, name, kind, target and iconPath.");
         }
     }

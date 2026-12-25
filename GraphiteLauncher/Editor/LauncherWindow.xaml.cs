@@ -18,6 +18,13 @@ internal sealed partial class LauncherWindow : Window
 {
     private static readonly Dictionary<string, string> Icons = new()
     {
+        ["Graphite Launcher"] = "Assets/Graphite/Graphite.ico",
+        ["Previous track"] = "graphite:previous", ["Play"] = "graphite:play", ["Pause"] = "graphite:pause",
+        ["Next track"] = "graphite:next", ["Volume"] = "graphite:volume", ["Muted"] = "graphite:muted",
+        ["Wi-Fi"] = "graphite:wifi", ["Bluetooth"] = "graphite:bluetooth", ["Clock"] = "graphite:clock",
+        ["Battery"] = "graphite:battery", ["Notifications"] = "graphite:bell", ["System tray"] = "graphite:tray",
+        ["Headphones"] = "graphite:headphones", ["Phone"] = "graphite:phone",
+        ["Mouse"] = "graphite:mouse", ["Keyboard"] = "graphite:keyboard",
         ["Custom icon"] = "",
         ["Command"] = "graphite:command", ["Terminal"] = "Assets/Graphite/Terminal.ico",
         ["Spotify"] = "graphite:spotify", ["ChatGPT"] = "graphite:openai",
@@ -29,7 +36,13 @@ internal sealed partial class LauncherWindow : Window
     };
     private readonly ConfigurationStore _store;
     private readonly string _snapshot;
-    private readonly List<LauncherEntry> _entries;
+    private readonly List<LauncherEntry>[] _lists;
+    private int _tab;
+    private List<LauncherEntry> Entries => _lists[_tab];
+    private LauncherEntry[] Controls => _tab switch
+    {
+        1 => ControlPresets.Media, 2 => ControlPresets.SystemOptions, _ => [],
+    };
     private RegisteredApp[] _apps = [];
     private bool _updating;
     private static LauncherWindow? _active;
@@ -60,14 +73,11 @@ internal sealed partial class LauncherWindow : Window
     {
         InitializeComponent();
         _store = store;
-        _entries = [.. store.Load()];
+        _lists = [[.. store.Load()], [.. store.Media], [.. store.SystemInfo]];
         if (store.Error != null) throw new InvalidDataException(store.Error);
         _snapshot = File.ReadAllText(store.FilePath);
-        Preset.ItemsSource = LauncherPresets.Names;
-        Preset.SelectedIndex = LauncherPresets.Names.Length - 1;
-        Art.ItemsSource = Icons.Keys;
         Catalog.ItemsSource = new[] { new RegisteredApp("Finding installed apps…", "") };
-        Rebuild(0);
+        MainTab.IsChecked = true;
         Status.Text = "Finding installed apps…";
         Loaded += LoadCatalog;
     }
@@ -79,7 +89,7 @@ internal sealed partial class LauncherWindow : Window
         _updating = true;
         Catalog.ItemsSource = new[] { new RegisteredApp(_apps.Length == 0 ? "No installed apps found" : "Choose installed app…", "") }.Concat(_apps);
         _updating = false;
-        TargetResolver.ResolveMissing(_entries, _apps);
+        foreach (var list in _lists) TargetResolver.ResolveMissing(list, _apps);
         Display();
         Status.Text = "Changes stay local and apply when you save.";
     }
@@ -102,19 +112,28 @@ internal sealed partial class LauncherWindow : Window
     private static DockPanel Row(LauncherEntry entry)
     {
         var panel = new DockPanel { Margin = new Thickness(3, 3, 3, 3) };
-        panel.Children.Add(new Image { Width = 20, Height = 20, Source = PreviewFor(entry.IconPath),
+        panel.Children.Add(new Image { Width = 20, Height = 20, Source = PreviewFor(ControlPresets.Preview(entry)),
             Margin = new Thickness(0, 0, 12, 0) });
         panel.Children.Add(new TextBlock { Text = string.IsNullOrWhiteSpace(entry.Name) ? "New shortcut" : entry.Name,
             TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
         return panel;
     }
 
+    private void SwitchTab(object sender, RoutedEventArgs e)
+    {
+        _tab = sender == MediaTab ? 1 : sender == SystemTab ? 2 : 0;
+        Rebuild(0);
+    }
+
     private void Rebuild(int index)
     {
         _updating = true;
+        var available = Controls.Where(c => !Entries.Any(x => x.Kind == "control" && x.Target == c.Target));
+        Preset.ItemsSource = available.Select(c => c.Name).Concat(LauncherPresets.Names).ToArray();
+        Preset.SelectedItem = _tab == 0 ? "Custom shortcut" : available.FirstOrDefault()?.Name ?? "Custom shortcut";
         Rows.Items.Clear();
-        foreach (var item in _entries) Rows.Items.Add(new ListBoxItem { Content = Row(item), Padding = new Thickness(9, 4, 9, 4), MinHeight = 41 });
-        Rows.SelectedIndex = Math.Min(index, _entries.Count - 1);
+        foreach (var item in Entries) Rows.Items.Add(new ListBoxItem { Content = Row(item), Padding = new Thickness(9, 4, 9, 4), MinHeight = 41 });
+        Rows.SelectedIndex = Math.Min(index, Entries.Count - 1);
         if (Rows.SelectedItem != null) Rows.ScrollIntoView(Rows.SelectedItem);
         _updating = false;
         Display();
@@ -129,19 +148,31 @@ internal sealed partial class LauncherWindow : Window
     {
         var index = Rows.SelectedIndex;
         Up.IsEnabled = index > 0;
-        Down.IsEnabled = index >= 0 && index + 1 < _entries.Count;
+        Down.IsEnabled = index >= 0 && index + 1 < Entries.Count;
         RemoveButton.IsEnabled = index >= 0;
         Empty.Visibility = index < 0 ? Visibility.Visible : Visibility.Collapsed;
         Details.Visibility = index < 0 ? Visibility.Collapsed : Visibility.Visible;
         if (index < 0) return;
         _updating = true;
-        var entry = _entries[index];
+        var entry = Entries[index];
         Heading.Text = string.IsNullOrEmpty(entry.Name) ? "New shortcut" : entry.Name;
         Label.Text = entry.Name;
+        bool control = entry.Kind == "control";
+        ControlTarget.Visibility = control ? Visibility.Visible : Visibility.Collapsed;
+        ActionPicker.ItemsSource = Controls;
+        ActionPicker.SelectedItem = Controls.FirstOrDefault(c => c.Target == entry.Target);
+        AppTarget.Visibility = control ? Visibility.Collapsed : Visibility.Visible;
+        ShowText.Visibility = entry.Kind == "palette" || entry.Target == "media.mute" ? Visibility.Collapsed : Visibility.Visible;
+        ShowText.Content = control && ControlPresets.HasValue(entry.Target) ? "Show live value on the Dock" : "Show name on the Dock";
+        ShowText.IsChecked = entry.ShowLabel ?? (!control || ControlPresets.HasValue(entry.Target));
+        Hint.Text = control ? "Automatic follows live icon changes. A custom icon stays fixed. Choosing an action already on this band swaps the two controls."
+            : "Choose an installed app or browse for an .exe or .lnk. Changes apply to this Dock only.";
+        Art.ItemsSource = control ? Icons.Keys.Prepend("Automatic") : Icons.Keys;
         Target.Text = entry.Target;
         Target.IsReadOnly = entry.Kind is "browser" or "palette";
         Kind.Text = entry.Kind switch
         {
+            "control" => Controls.First(x => x.Target == entry.Target).Name + "  ·  Built-in action",
             "browser" => "Windows default browser",
             "palette" => "Command Palette search",
             "appId" => "Registered application",
@@ -151,14 +182,24 @@ internal sealed partial class LauncherWindow : Window
         if (entry.Kind == "appId" && entry.Target.Length > 0 &&
             _apps.FirstOrDefault(x => x.AppID == entry.Target) is { } app) Catalog.SelectedItem = app;
         IconPath.Text = entry.IconPath;
-        Art.SelectedItem = Icons.FirstOrDefault(x => x.Value == entry.IconPath).Key ?? "Custom icon";
-        Preview.Source = PreviewFor(entry.IconPath);
+        Art.SelectedItem = IconName(entry);
+        Preview.Source = PreviewFor(ControlPresets.Preview(entry));
         _updating = false;
+    }
+
+    private static string IconName(LauncherEntry entry) =>
+        entry.Kind == "control" && entry.IconPath.Length == 0 ? "Automatic" :
+        Icons.FirstOrDefault(x => x.Value == entry.IconPath).Key ?? "Custom icon";
+
+    private void ChangeLabel(object sender, RoutedEventArgs e)
+    {
+        Update(Entries[Rows.SelectedIndex] with { ShowLabel = ShowText.IsChecked }, false);
+        Status.Text = "Unsaved changes";
     }
 
     private void Update(LauncherEntry entry, bool display = true)
     {
-        _entries[Rows.SelectedIndex] = entry;
+        Entries[Rows.SelectedIndex] = entry;
         ((ListBoxItem)Rows.SelectedItem).Content = Row(entry);
         if (display) Display();
     }
@@ -166,7 +207,7 @@ internal sealed partial class LauncherWindow : Window
     private void FieldsChanged(object sender, TextChangedEventArgs e)
     {
         if (_updating || Rows.SelectedIndex < 0) return;
-        var item = _entries[Rows.SelectedIndex];
+        var item = Entries[Rows.SelectedIndex];
         var target = Target.Text.Trim();
         var kind = item.Kind;
         if (sender == Target && kind is ("appId" or "path"))
@@ -175,9 +216,9 @@ internal sealed partial class LauncherWindow : Window
         Heading.Text = Label.Text;
         if (sender == IconPath)
         {
-            Preview.Source = PreviewFor(IconPath.Text.Trim());
+            Preview.Source = PreviewFor(ControlPresets.Preview(Entries[Rows.SelectedIndex]));
             _updating = true;
-            Art.SelectedItem = Icons.FirstOrDefault(x => x.Value == IconPath.Text.Trim()).Key ?? "Custom icon";
+            Art.SelectedItem = IconName(Entries[Rows.SelectedIndex]);
             _updating = false;
         }
         if (sender == Target)
@@ -192,9 +233,10 @@ internal sealed partial class LauncherWindow : Window
 
     private void Add(object sender, RoutedEventArgs e)
     {
-        var entry = LauncherPresets.Create((string)Preset.SelectedItem, _apps);
-        _entries.Add(LauncherPresets.Unique(entry, _entries));
-        Rebuild(_entries.Count - 1);
+        var entry = Controls.FirstOrDefault(x => x.Name == (string)Preset.SelectedItem)
+            ?? LauncherPresets.Create((string)Preset.SelectedItem, _apps);
+        Entries.Add(LauncherPresets.Unique(entry, Entries));
+        Rebuild(Entries.Count - 1);
         Status.Text = entry.Target.Length == 0 ? "Choose an installed app or browse for a shortcut." : "Unsaved changes";
     }
 
@@ -202,8 +244,8 @@ internal sealed partial class LauncherWindow : Window
     {
         var index = Rows.SelectedIndex;
         var other = index + offset;
-        if (index < 0 || other < 0 || other >= _entries.Count) return;
-        (_entries[index], _entries[other]) = (_entries[other], _entries[index]);
+        if (index < 0 || other < 0 || other >= Entries.Count) return;
+        (Entries[index], Entries[other]) = (Entries[other], Entries[index]);
         Rebuild(other);
         Status.Text = "Unsaved changes";
     }
@@ -213,15 +255,29 @@ internal sealed partial class LauncherWindow : Window
     private void Remove(object sender, RoutedEventArgs e)
     {
         var index = Rows.SelectedIndex;
-        _entries.RemoveAt(index);
+        Entries.RemoveAt(index);
         Rebuild(index);
         Status.Text = "Removed from the list. Save to apply or cancel to undo.";
+    }
+
+    // Selecting an action already on the band swaps rows, preserving the
+    // other control and the stable Windows command ID of each action.
+    private void ChooseAction(object sender, SelectionChangedEventArgs e)
+    {
+        int index = Rows.SelectedIndex;
+        if (_updating || index < 0 || ActionPicker.SelectedItem is not LauncherEntry action) return;
+        int other = Entries.FindIndex(x => x.Kind == "control" && x.Target == action.Target);
+        if (other == index) return;
+        if (other >= 0) (Entries[index], Entries[other]) = (Entries[other], Entries[index]);
+        else Entries[index] = LauncherPresets.Unique(action, Entries);
+        Rebuild(index);
+        Status.Text = other >= 0 ? "Swapped the two controls. Save to apply." : "Unsaved changes";
     }
 
     private void ChooseApp(object sender, SelectionChangedEventArgs e)
     {
         if (_updating || Rows.SelectedIndex < 0 || Catalog.SelectedItem is not RegisteredApp app || app.AppID.Length == 0) return;
-        Update(_entries[Rows.SelectedIndex] with { Kind = "appId", Target = app.AppID, Name = app.Name });
+        Update(Entries[Rows.SelectedIndex] with { Kind = "appId", Target = app.AppID, Name = app.Name });
         Status.Text = "Unsaved changes";
     }
 
@@ -229,7 +285,7 @@ internal sealed partial class LauncherWindow : Window
     {
         if (_updating || Rows.SelectedIndex < 0 || Art.SelectedItem is not string name) return;
         if (name == "Custom icon") { BrowseIcon(sender, e); return; }
-        Update(_entries[Rows.SelectedIndex] with { IconPath = Icons[name] });
+        Update(Entries[Rows.SelectedIndex] with { IconPath = name == "Automatic" ? "" : Icons[name] });
         Status.Text = "Unsaved changes";
     }
 
@@ -238,7 +294,7 @@ internal sealed partial class LauncherWindow : Window
         var picker = new OpenFileDialog { Title = "Choose a launcher", DereferenceLinks = false,
             Filter = "Apps and shortcuts|*.exe;*.lnk" };
         if (picker.ShowDialog(this) != true) return;
-        var item = _entries[Rows.SelectedIndex];
+        var item = Entries[Rows.SelectedIndex];
         Update(item with { Kind = "path", Target = picker.FileName,
             Name = string.IsNullOrWhiteSpace(item.Name) ? Path.GetFileNameWithoutExtension(picker.FileName) : item.Name });
         Status.Text = "Unsaved changes";
@@ -248,7 +304,7 @@ internal sealed partial class LauncherWindow : Window
     {
         var picker = new OpenFileDialog { Title = "Choose a Dock icon", Filter = "Icons and images|*.ico;*.png;*.jpg;*.jpeg" };
         if (picker.ShowDialog(this) != true) { Display(); return; }
-        Update(_entries[Rows.SelectedIndex] with { IconPath = picker.FileName });
+        Update(Entries[Rows.SelectedIndex] with { IconPath = picker.FileName });
         Status.Text = "Unsaved changes";
     }
 
@@ -258,24 +314,26 @@ internal sealed partial class LauncherWindow : Window
     {
         try
         {
-            for (int i = 0; i < _entries.Count; i++)
+            for (int tab = 0; tab < _lists.Length; tab++)
+            for (int i = 0; i < _lists[tab].Count; i++)
             {
-                var entry = _entries[i];
+                var entry = _lists[tab][i];
                 var file = Environment.ExpandEnvironmentVariables(entry.Target);
                 var problem = string.IsNullOrWhiteSpace(entry.Name) ? "Enter a display name."
                     : string.IsNullOrWhiteSpace(file) ? "Choose an installed app or shortcut."
                     : entry.Kind == "path" && (!Path.IsPathFullyQualified(file) || !File.Exists(file) ||
                         !(file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)))
                         ? "Choose an existing .exe or .lnk file."
-                    : PreviewFor(entry.IconPath) == null ? "Choose a readable icon." : null;
+                    : PreviewFor(ControlPresets.Preview(entry)) == null ? "Choose a readable icon." : null;
                 if (problem != null)
                 {
+                    (tab == 0 ? MainTab : tab == 1 ? MediaTab : SystemTab).IsChecked = true;
                     Rows.SelectedIndex = i;
                     Status.Text = problem;
                     return;
                 }
             }
-            _store.Save(new LauncherConfiguration(2, _entries), _snapshot);
+            _store.Save(new LauncherConfiguration(3, _lists[0], _lists[1], _lists[2]), _snapshot);
             Close();
         }
         catch (Exception ex) { Status.Text = ex.Message; }

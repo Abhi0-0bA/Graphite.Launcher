@@ -1,10 +1,12 @@
 # Graphite Launcher
 
-Graphite Launcher is a native C# extension for the Microsoft PowerToys Command Palette Dock. Version 0.3.0 is a development preview for Windows 11.
+Graphite Launcher is a native C# extension for the Microsoft PowerToys Command Palette Dock. Version 0.4.0 is a development preview for Windows 11.
 
-## Main Applications
+## Customize the Dock
 
-Open **Graphite Launcher** from Windows Start or run **Configure Main Applications** in Command Palette. Pick a preset and click **Add**. Select a row to edit its name, choose an installed app, browse for an executable or shortcut, or pick an icon. Use the arrows to set the Dock order. **Save changes** writes the list locally and the extension watches for updates. **Cancel** discards edits.
+Open **Graphite Launcher** from Windows Start or run **Configure Graphite Launcher** in Command Palette. Choose **Main Applications**, **Media Controls** or **System Info**. Pick a preset and click **Add**. You can add apps or custom shortcuts to any band. Select a row to edit its name, choose an installed app, browse for an executable or shortcut, or pick an icon. Use the arrows to set the Dock order. **Save changes** writes all three lists locally and the extension watches for updates. **Cancel** discards edits.
+
+For a built-in control, change its action or select an action already in the band to swap their positions. Remove a control to return it to the Add menu. Select **Automatic** to restore live artwork after choosing a fixed icon. You can hide labels or live values. The volume and Command Palette buttons stay icon-only for pointer gestures. Device batteries share a single position and style, expanding to a separate item per reporting device.
 
 Presets include Command Palette (⌘), Terminal, Spotify, ChatGPT, Claude, the default browser, Files, File Explorer and custom shortcuts. To use another file manager, select the Files row and choose another app or executable. This affects only the Dock. The browser preset resolves the current Windows HTTPS handler at launch.
 
@@ -17,6 +19,12 @@ Use **Edit Dock** to add any combination of the three Graphite bands, then save 
 - **System info** opens the Windows networks flyout and Quick Settings for Bluetooth. Expand the Bluetooth tile there to choose a device. Each connected accessory reporting a percentage gets its own indicator. Windows device categories and names distinguish phones, mice, keyboards and headphones. Click a percentage for details. The computer charge, local analog clock and Notification Center complete the band.
 
 Graphite uses Windows APIs for these bands. Media Controls, System Center and Paired Devices can run independently alongside it. The Command Palette SDK does not provide a way to embed their Dock controls inside a Graphite band.
+
+### Hidden tray icons
+
+Under **System Info**, select **System tray** in the preset list, then **Add** and **Save changes**. The shortcut requests Explorer's hidden-icons menu through Windows UI Automation. When the taskbar is hidden by another utility and the first attempt fails, Graphite briefly shows it and restores its hidden state. It does not change the utility, startup task, or Windows settings.
+
+If Explorer cannot show the menu, check **Settings → Personalization → Taskbar → Other system tray icons → Hidden icon menu**. Test with at least one icon in overflow and the taskbar visible. Utilities that force-hide the entire taskbar can make the button inaccessible or close the flyout. Windows' built-in auto-hide is an alternative. This shortcut opens the overflow panel. Right-click an individual app there for its own menu. It does not modify System Center.
 
 ### Icon files
 
@@ -47,13 +55,13 @@ The local development MSIX is unsigned. Use Visual Studio Deploy for development
 
 ## Configuration
 
-The local launchers.json file is also accessible from **Graphite Launcher → Edit launchers**. The editor checks for concurrent changes before replacing the file. The first upgrade from version 1 inserts the Command Palette shortcut and replaces only the original Spotify and ChatGPT placeholders. Version 2 preserves removals. Each launcher ID stays the same through renames and reordering.
+The local launchers.json file is also accessible from **Graphite Launcher → Edit launchers**. The editor checks for concurrent changes before replacing the file. The first upgrade from version 1 inserts the Command Palette shortcut and replaces only the original Spotify and ChatGPT placeholders. Version 2 preserves removals. Version 3 adds optional `media` and `systemInfo` arrays. Missing lists use the default controls. An empty list stays empty. Built-in items use kind `control`, an action target such as `media.toggle`, and an empty `iconPath` for automatic artwork. Optional `showLabel` controls the name or live value. Each launcher ID stays the same through renames and reordering.
 
 Kinds include `appId` (Get-StartApps ID), `path` (absolute .exe or .lnk), `palette` (Command Palette) and `browser` (default browser). Use a bundled `graphite:` icon name, an asset path relative to the package, or an absolute icon path. Path and icon fields allow environment variables.
 
 ```json
 {
-  "version": 2,
+  "version": 3,
   "launchers": [
     {
       "id": "terminal",
