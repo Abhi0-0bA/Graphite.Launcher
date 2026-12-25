@@ -22,24 +22,14 @@ internal static class GraphiteIcons
             if (!Path.IsPathRooted(path)) path = Path.Combine(AppContext.BaseDirectory, path);
             return new IconInfo(File.Exists(path) ? path : "\uE756");
         }
-        return Encode(Image(value[Prefix.Length..]));
+        return DockIconFile.Create(Image(value[Prefix.Length..]));
     }
 
     internal static BitmapSource Image(string name) => Cache.GetOrAdd(name,
         key => Desktop.Dispatcher.Invoke(() => Render(key)));
 
     internal static IconInfo Clock(DateTime local) =>
-        Encode(Desktop.Dispatcher.Invoke(() => Render("clock", local)));
-
-    private static IconInfo Encode(BitmapSource bitmap)
-    {
-        var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(bitmap));
-        var stream = new MemoryStream();
-        encoder.Save(stream);
-        stream.Position = 0;
-        return IconInfo.FromStream(stream.AsRandomAccessStream());
-    }
+        DockIconFile.Create(Desktop.Dispatcher.Invoke(() => Render("clock", local)), "\uE823");
 
     // Coordinates are in a 24-unit square. The transport glyphs have extra optical padding.
     internal static BitmapSource Render(string name, DateTime time = default)

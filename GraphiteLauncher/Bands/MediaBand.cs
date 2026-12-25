@@ -1,5 +1,7 @@
 using System;
 using System.Globalization;
+using System.IO;
+using System.Windows.Media.Imaging;
 using System.Threading;
 using System.Threading.Tasks;
 using GraphiteLauncher.Artwork;
@@ -106,7 +108,17 @@ internal sealed partial class MediaBand : IDisposable
             {
                 var app = AppInfo.GetFromAppUserModelId(id);
                 var logo = app.DisplayInfo.GetLogo(new Windows.Foundation.Size(64, 64));
-                return IconInfo.FromStream(await logo.OpenReadAsync());
+                using var raw = await logo.OpenReadAsync();
+                using var data = raw.AsStreamForRead();
+                var image = new BitmapImage();
+                image.BeginInit();
+                image.CacheOption = BitmapCacheOption.OnLoad;
+                image.StreamSource = data;
+                image.DecodePixelWidth = 96;
+                image.DecodePixelHeight = 96;
+                image.EndInit();
+                image.Freeze();
+                return DockIconFile.Create(image, "\uE8D6");
             }
             catch (Exception) { /* Desktop players can report an unregistered source ID. */ }
         }

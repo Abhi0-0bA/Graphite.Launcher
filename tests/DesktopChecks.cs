@@ -26,9 +26,15 @@ internal static class DesktopChecks
             var pixels = new byte[96 * 96 * 4];
             icon.CopyPixels(pixels, 96 * 4, 0);
             if (pixels.All(v => v == 0)) throw new InvalidDataException("Empty " + glyph);
-            _ = GraphiteIcons.For("graphite:" + glyph);
+            var path = CheckFile(GraphiteIcons.For("graphite:" + glyph));
+            if (path != CheckFile(GraphiteIcons.For("graphite:" + glyph)))
+                throw new InvalidDataException("Unstable icon path");
         }
-        Console.WriteLine($"PASS: {glyphs.Length} icons render and create SDK streams.");
+        var now = new DateTime(2026, 12, 25, 8, 40, 0, DateTimeKind.Local);
+        if (CheckFile(GraphiteIcons.Clock(now)) == CheckFile(GraphiteIcons.Clock(now.AddMinutes(1))) ||
+            CheckFile(GraphiteIcons.For("graphite:muted")) == CheckFile(GraphiteIcons.For("graphite:volume")))
+            throw new InvalidDataException("Stale clock or volume icon");
+        Console.WriteLine($"PASS: {glyphs.Length} icons reopen from SDK paths. Clock and mute paths change with state.");
         Desktop.Dispatcher.Invoke(CheckEditor);
         using var media = new MediaBand();
         using var system = new SystemBand();
@@ -41,6 +47,21 @@ internal static class DesktopChecks
         try { Console.WriteLine($"Default browser resolved: {File.Exists(LauncherPresets.BrowserPath())}"); }
         catch (Exception ex) { Console.WriteLine($"Browser unavailable: {ex.Message}"); }
     }
+    private static string CheckFile(Microsoft.CommandPalette.Extensions.Toolkit.IconInfo icon)
+    {
+        var path = icon.Dark.Icon;
+        if (icon.Dark.Data is not null || icon.Light.Data is not null || icon.Light.Icon != path ||
+            string.IsNullOrEmpty(path) || !Path.IsPathFullyQualified(path) || !File.Exists(path))
+            throw new InvalidDataException("Dock did not receive an absolute icon file path: " + path);
+        using var file = File.OpenRead(path);
+        var image = new IconBitmapDecoder(file, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames[0];
+        if (image.PixelWidth != 96 || image.PixelHeight != 96) throw new InvalidDataException("Invalid ICO size");
+        var pixels = new byte[96 * 96 * 4];
+        image.CopyPixels(pixels, 96 * 4, 0);
+        if (pixels.All(v => v == 0)) throw new InvalidDataException("Empty ICO file");
+        return path;
+    }
+
     private static void CheckLayout(LauncherWindow editor)
     {
         var panel = (FrameworkElement)editor.Content;

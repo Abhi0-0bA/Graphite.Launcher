@@ -18,6 +18,10 @@ Use **Edit Dock** to add any combination of the three Graphite bands, then save 
 
 Graphite uses Windows APIs for these bands. Media Controls, System Center and Paired Devices can run independently alongside it. The Command Palette SDK does not provide a way to embed their Dock controls inside a Graphite band.
 
+### Icon files
+
+Graphite renders its vector marks, controls and clock to transparent Windows icon files in its local app cache. Both Dock themes receive absolute file paths. Repeated images share a file, and a different image gets a new path to prevent stale artwork. Terminal and Files continue to use their bundled icons. Other Command Palette extensions can remain disabled.
+
 ### Pointer gestures
 
 Click ⌘ to open Command Palette through its registered protocol. Hovering for about half a second also requests search. Hovering over the speaker displays a small wheel surface. One notch changes system output by two percentage points.
@@ -89,7 +93,7 @@ Use --repair-test on Windows with all four default apps installed to verify reco
 
 The optional --activate-files test opens Files through the direct Windows activation API and reports its HRESULT and elapsed request time. Run this in a normal Windows desktop session. The timer excludes discovery and does not measure time until the window is visible. The restricted build session returned access denied (0x80070005).
 
-The Debug executable also accepts `--check-desktop` for non-interactive WPF, icon stream, media and system band checks on a disposable test profile.
+The Debug executable also accepts `--check-desktop` for non-interactive WPF, icon file, media and system band checks on a disposable test profile.
 
 ## Project structure
 
