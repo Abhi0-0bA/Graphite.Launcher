@@ -1,6 +1,6 @@
 # Graphite Launcher
 
-Graphite Launcher is a native C# extension for the Microsoft PowerToys Command Palette Dock. Version 0.4.0 is a development preview for Windows 11.
+Graphite Launcher is a native C# extension for the Microsoft PowerToys Command Palette Dock. Version 0.4.1 is a development preview for Windows 11.
 
 ## Customize the Dock
 
@@ -20,11 +20,15 @@ Use **Edit Dock** to add any combination of the three Graphite bands, then save 
 
 Graphite uses Windows APIs for these bands. Media Controls, System Center and Paired Devices can run independently alongside it. The Command Palette SDK does not provide a way to embed their Dock controls inside a Graphite band.
 
-### Hidden tray icons
+### Search the tray
 
-Under **System Info**, select **System tray** in the preset list, then **Add** and **Save changes**. The shortcut requests Explorer's hidden-icons menu through Windows UI Automation. When the taskbar is hidden by another utility and the first attempt fails, Graphite briefly shows it and restores its hidden state. It does not change the utility, startup task, or Windows settings.
+In **System Info**, add **System tray** and save. Existing tray shortcuts keep the same ID. Click the chevron to open Graphite's searchable list. Type a name or tooltip, use the arrow keys to select, and press Enter or double-click to open. Right-click or press Shift+F10 for the app's menu. F5 refreshes the list and Esc closes it.
 
-If Explorer cannot show the menu, check **Settings → Personalization → Taskbar → Other system tray icons → Hidden icon menu**. Test with at least one icon in overflow and the taskbar visible. Utilities that force-hide the entire taskbar can make the button inaccessible or close the flyout. Windows' built-in auto-hide is an alternative. This shortcut opens the overflow panel. Right-click an individual app there for its own menu. It does not modify System Center.
+The list does not require a visible taskbar. Graphite requests a snapshot of Explorer's active icons through the optional, undocumented ITrayNotify interface. If unavailable, it matches running programs to the current user's saved notification icons. If no processes match, it labels the list as saved icons, which can include inactive apps. Graphite never runs executables from the notification icon cache.
+
+Native actions still depend on Explorer exposing a matching button through Windows UI Automation. Graphite checks for a unique exact tooltip or name before invoking a button. If unavailable, Open can bring forward an existing app window. A context menu requires a reachable, focusable icon and app support. Check **Settings → Personalization → Taskbar → Other system tray icons → Hidden icon menu** and test with taskbar hiding paused.
+
+The optional **Taskbar** button requests a five-minute pause or early resume from a compatible local TaskbarHider helper. A native icon action can also request a brief reveal when the taskbar is hidden. The helper is separate from Graphite. No changes are made to Explorer settings or System Center.
 
 ### Icon files
 

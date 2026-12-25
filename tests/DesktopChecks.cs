@@ -35,6 +35,9 @@ internal static class DesktopChecks
             CheckFile(GraphiteIcons.For("graphite:muted")) == CheckFile(GraphiteIcons.For("graphite:volume")))
             throw new InvalidDataException("Stale clock or volume icon");
         Console.WriteLine($"PASS: {glyphs.Length} icons reopen from SDK paths. Clock and mute paths change with state.");
+        var snapshot = TrayCatalog.Read();
+        Console.WriteLine($"Tray catalog: {snapshot.Entries.Length} entries, source = {snapshot.Origin}, images = {snapshot.Entries.Count(x => x.Icon != null)}.");
+        Desktop.Dispatcher.Invoke(CheckTray);
         Desktop.Dispatcher.Invoke(CheckEditor);
         using var media = new MediaBand();
         using var system = new SystemBand();
@@ -91,6 +94,43 @@ internal static class DesktopChecks
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var output = File.Create(Path.Combine(AppContext.BaseDirectory, "layout-test.png"));
         encoder.Save(output);
+    }
+
+    private static void CheckTray()
+    {
+        var tray = new TrayWindow();
+        TrayEntry[] items = [new("Music", "Now playing", "", GraphiteIcons.Image("music")),
+            new("ChatGPT", "Assistant", "", GraphiteIcons.Image("openai"))];
+        tray.Display(items);
+        tray.MoveSelection(1);
+        tray.MoveSelection(1);
+        if (tray.Rows.SelectedIndex != 1) throw new InvalidDataException("Tray navigation");
+        tray.Search.Text = " ASSISt ";
+        if (!ReferenceEquals(tray.Rows.SelectedItem, items[1]) || tray.Rows.Items.Count != 1 ||
+            TrayMenu.Match(items[1], ["Music", "Assistant"]) != 1 ||
+            TrayMenu.Match(items[0], ["Music", "Music"]) != -1 ||
+            TrayMenu.Match(items[0], ["Music backup"]) != -1) throw new InvalidDataException("Tray matching");
+        tray.Search.Text = "missing";
+        if (tray.MenuAction.IsEnabled || tray.OpenAction.IsEnabled) throw new InvalidDataException("Empty tray actions");
+        tray.Search.Text = "";
+        if (tray.Rows.Items.Count != 2) throw new InvalidDataException("Tray reset");
+        if (Environment.GetEnvironmentVariable("GRAPHITE_TEST_PREVIEW") == "1")
+        {
+            tray.Display([.. items, new("Spotify", "Spotify", "", GraphiteIcons.Image("spotify")),
+                new("Browser", "Browser", "", GraphiteIcons.Image("browser"))]);
+            var panel = (FrameworkElement)tray.Content;
+            panel.Measure(new Size(414, 480));
+            panel.Arrange(new Rect(0, 0, 414, 480));
+            panel.UpdateLayout();
+            var bitmap = new RenderTargetBitmap(414, 480, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(panel);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            using var output = File.Create(Path.Combine(AppContext.BaseDirectory, "tray-preview.png"));
+            encoder.Save(output);
+        }
+        tray.Close();
+        Console.WriteLine("PASS: Tray window search, tooltip match, empty state and ambiguous action guard.");
     }
 
     private static void CheckEditor()
