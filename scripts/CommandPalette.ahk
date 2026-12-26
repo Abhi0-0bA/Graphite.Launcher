@@ -1,8 +1,31 @@
 #Requires AutoHotkey v2.0
 #SingleInstance Force
 
-; Win + E opens Files instead of Windows Explorer.
-#e::Run EnvGet("LOCALAPPDATA") "\Microsoft\WindowsApps\files-stable.exe"
+; Win+E reuses the topmost Files window, including minimized windows.
+#e::{
+    FocusOrOpenFiles()
+    KeyWait "e"  ; Ignore key repeat while Files starts.
+}
+
+FocusOrOpenFiles() {
+    for hwnd in WinGetList("ahk_exe Files.exe") {
+        try {
+            ; Ignore tool windows and owned popups, such as a file operation dialog.
+            if (WinGetExStyle(hwnd) & 0x80) || DllCall("GetWindow", "Ptr", hwnd, "UInt", 4, "Ptr")
+                continue
+            if WinGetMinMax(hwnd) = -1
+                WinRestore hwnd
+            WinActivate hwnd
+            return
+        } catch TargetError {
+            ; The window closed during enumeration. Try the next one.
+            continue
+        }
+    }
+
+    Run EnvGet("LOCALAPPDATA") "\Microsoft\WindowsApps\files-stable.exe"
+    WinWait "ahk_exe Files.exe", , 4
+}
 
 ; Mask the native Start action while preserving Windows key combinations.
 *~LWin::Send "{Blind}{vkE8}"
