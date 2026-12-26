@@ -82,7 +82,7 @@ Graphite renders its vector marks, controls and clock to transparent Windows ico
 
 ### Pointer gestures
 
-The optional AutoHotkey v2 script in scripts/CommandPalette.ahk brings the topmost Files window forward on Win+E, restoring it if minimized. If no Files window is open, it starts Files using the files-stable.exe alias. A solo Windows-key release opens the registered Command Palette URI. It falls back to Start if the palette process is absent or activation fails. The script sends no Space keystrokes to the active app. Update any separate startup copy and reload the script when upgrading.
+The optional AutoHotkey v2 script in scripts/CommandPalette.ahk brings the topmost Files window forward on Win+E, restoring it if minimized. If no Files window is open, it starts Files using the files-stable.exe alias. When the alias is missing, disabled, or fails to launch, Win+E opens Windows File Explorer. A solo Windows-key release opens the registered Command Palette URI. It falls back to Start if the palette process is absent or activation fails. The script sends no Space keystrokes to the active app. Update any separate startup copy and reload the script when upgrading.
 
 Click the Command icon to open or focus the current default browser. The optional Command Palette shortcut opens the palette through its registered protocol and requests search on hover. Hovering over the speaker displays a small wheel surface. One notch changes system output by two percentage points.
 

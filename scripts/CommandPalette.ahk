@@ -23,8 +23,20 @@ FocusOrOpenFiles() {
         }
     }
 
-    Run EnvGet("LOCALAPPDATA") "\Microsoft\WindowsApps\files-stable.exe"
-    WinWait "ahk_exe Files.exe", , 4
+    ; The execution alias is absent if Files is not installed or enabled.
+    alias := EnvGet("LOCALAPPDATA") "\Microsoft\WindowsApps\files-stable.exe"
+    if FileExist(alias) {
+        try {
+            Run '"' alias '"'
+        } catch {
+            Run A_WinDir "\explorer.exe"
+            return
+        }
+        WinWait "ahk_exe Files.exe", , 4
+        return
+    }
+
+    Run A_WinDir "\explorer.exe"
 }
 
 ; Mask the native Start action while preserving Windows key combinations.
