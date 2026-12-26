@@ -359,7 +359,7 @@ internal sealed partial class LauncherWindow : Window
         MenuOpacitySlider.Value = appearance.MenuOpacity;
         BannerOpacitySlider.Value = appearance.BannerOpacity;
         CornerSlider.Value = appearance.CornerRadius;
-        HoverDelaySlider.Value = appearance.HoverDelay;
+        BannerTimeSlider.Value = appearance.BannerSeconds;
         CompactBatterySwitch.IsChecked = appearance.CompactBatteries;
     }
 
@@ -368,7 +368,8 @@ internal sealed partial class LauncherWindow : Window
     private LauncherConfiguration CurrentConfiguration() => new(3, [.. _lists[0]], [.. _lists[1]], [.. _lists[2]],
         LiveTraySwitch.IsChecked == true, HideTaskbarSwitch.IsChecked == true,
         new AppearanceSettings((int)MenuOpacitySlider.Value, (int)BannerOpacitySlider.Value, (int)CornerSlider.Value,
-            (int)HoverDelaySlider.Value, AppearanceTone.SelectedValue as string ?? "Graphite", CompactBatterySwitch.IsChecked == true), new(_rules, StringComparer.OrdinalIgnoreCase), true);
+            Surface: AppearanceTone.SelectedValue as string ?? "Graphite", CompactBatteries: CompactBatterySwitch.IsChecked == true,
+            BannerSeconds: (int)BannerTimeSlider.Value), new(_rules, StringComparer.OrdinalIgnoreCase), true);
 
     private void BannerChanged(object sender, RoutedEventArgs e) { _bannerChanged = true; Status.Text = "Unsaved changes"; }
     private void RefreshQuietMode()
@@ -419,6 +420,7 @@ internal sealed partial class LauncherWindow : Window
             if (MessageBox.Show(this, "Replace the current editor draft with this preset? Your active settings will not change until you save.", "Load preset", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
             var config = profile.Configuration;
             _lists[0] = [.. config.Launchers]; _lists[1] = [.. config.Media ?? ControlPresets.Media.ToList()]; _lists[2] = [.. config.SystemInfo ?? ControlPresets.SystemInfo.ToList()];
+            foreach (var list in _lists) LauncherPresets.UpgradeCommandBrowser(list);
             _rules = new(config.Senders ?? [], StringComparer.OrdinalIgnoreCase);
             if (!config.EditorShortcutConfigured && !_lists[0].Any(x => x.Kind == "editor"))
                 _lists[0].Add(LauncherPresets.Unique(LauncherPresets.Create("Graphite Launcher", []), _lists[0]));

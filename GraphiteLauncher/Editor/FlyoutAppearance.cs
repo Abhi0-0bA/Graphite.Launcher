@@ -16,7 +16,7 @@ internal static class FlyoutAppearance
     {
         var (r, g, b) = appearance.Surface switch
         {
-            "Charcoal" => (24, 24, 25), "Slate" => (32, 37, 46), _ => (36, 37, 40),
+            "Charcoal" => (16, 16, 17), "Slate" => (32, 37, 46), _ => (29, 29, 31),
         };
         return Color.FromArgb((byte)Math.Round((banner ? appearance.BannerOpacity : appearance.MenuOpacity) * 255d / 100),
             (byte)r, (byte)g, (byte)b);

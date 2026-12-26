@@ -105,7 +105,6 @@ internal sealed partial class DockInteraction : IDisposable
                 if (pid != Environment.ProcessId) _hover = "";
                 return;
             }
-            DockHoverZone.Remember(window);
 
             var target = Identify(new Point(p.X, p.Y), pid, out var rect);
             if (target != _hover)

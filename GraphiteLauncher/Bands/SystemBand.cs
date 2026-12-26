@@ -77,6 +77,7 @@ internal sealed partial class SystemBand : IDisposable
                 _minute = minute;
             }
             var percent = PowerManager.RemainingChargePercent;
+            _layout.Battery(_battery, PowerManager.BatteryStatus == BatteryStatus.NotPresent ? null : percent);
             _layout.Value(_battery, PowerManager.BatteryStatus == BatteryStatus.NotPresent ? "AC" : $"{percent}%");
             _battery.Subtitle = PowerManager.BatteryStatus.ToString();
         }

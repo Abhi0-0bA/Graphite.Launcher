@@ -22,7 +22,7 @@ internal sealed partial class TrayWindow : Window
     private TrayEntry[] _entries = [];
     private readonly ObservableCollection<TrayEntry> _visible = [];
     private bool _busy;
-    private readonly FlyoutHover _hover;
+    private long _nativeMenuUntil;
     private int _generation;
     private ManagedTraySession? _live;
     private readonly bool _autoStart;
@@ -38,7 +38,7 @@ internal sealed partial class TrayWindow : Window
         Rows.ItemsSource = _visible;
         PreviewKeyDown += OnKey;
         ContentRendered += FirstRender;
-        _hover = new FlyoutHover(this, () => _busy);
+        _ = new FlyoutLifetime(this, () => _busy || Environment.TickCount64 < _nativeMenuUntil);
         _liveRefresh.Tick += (_, _) => RefreshLive();
         Closed += (_, _) => { _generation++; StopLive(); if (_active == this) _active = null; };
     }
@@ -58,7 +58,7 @@ internal sealed partial class TrayWindow : Window
         var window = new TrayWindow(autoStart, toggleTaskbar);
         _active = window;
         QuickPanelWindow.CloseActive();
-        FlyoutHover.Position(window);
+        FlyoutLifetime.Position(window);
         window.Show();
     }
 
@@ -281,7 +281,7 @@ internal sealed partial class TrayWindow : Window
         {
             try
             {
-                if (menu) _hover.Grace(2500);
+                if (menu) _nativeMenuUntil = Environment.TickCount64 + 200;
                 if (!_live.Invoke(entry, menu)) Status.Text = "Icon no longer available. Refresh with F5.";
             }
             catch (Exception ex) { Status.Text = "Icon action failed: " + ex.Message; }

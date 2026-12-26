@@ -77,7 +77,10 @@
         <Grid.ColumnDefinitions><ColumnDefinition Width="252"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
         <ScrollViewer Grid.RowSpan="3" VerticalScrollBarVisibility="Auto" Margin="0,0,18,0">
             <StackPanel>
-                <TextBlock Text="Graphite" FontWeight="SemiBold" FontSize="23" Margin="10,0,0,16"/>
+                <StackPanel Orientation="Horizontal" Margin="10,0,0,16">
+                    <Image Source="../Assets/Graphite/Graphite.ico" Width="29" Height="29" Margin="0,0,10,0"/>
+                    <TextBlock Text="Graphite" FontWeight="SemiBold" FontSize="23"/>
+                </StackPanel>
                 <Expander Header="Dock Customization" IsExpanded="True" Style="{StaticResource NavBranch}">
                     <Border Style="{StaticResource NavChildren}">
                         <StackPanel>
@@ -257,10 +260,10 @@
                         </DockPanel>
                         <Slider x:Name="CornerSlider" Minimum="0" Maximum="24" TickFrequency="1" IsSnapToTickEnabled="True" Margin="0,5,0,10" AutomationProperties.Name="Corner radius"/>
                         <DockPanel>
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding ElementName=HoverDelaySlider, Path=Value, StringFormat={}{0:0} ms}"/>
-                            <TextBlock Text="Menu dismissal delay"/>
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding ElementName=BannerTimeSlider, Path=Value, StringFormat={}{0:0} s}"/>
+                            <TextBlock Text="Banner duration"/>
                         </DockPanel>
-                        <Slider x:Name="HoverDelaySlider" Minimum="50" Maximum="1000" TickFrequency="10" IsSnapToTickEnabled="True" Margin="0,5,0,10" AutomationProperties.Name="Hover dismissal delay"/>
+                        <Slider x:Name="BannerTimeSlider" Minimum="2" Maximum="10" TickFrequency="1" IsSnapToTickEnabled="True" Margin="0,5,0,10" AutomationProperties.Name="Banner duration in seconds"/>
                         <DockPanel>
                             <CheckBox x:Name="CompactBatterySwitch" DockPanel.Dock="Right" Style="{StaticResource FeatureSwitch}" Margin="16,0,0,0" AutomationProperties.Name="Compact battery indicators"/>
                             <TextBlock Text="Compact battery icons" VerticalAlignment="Center"/>

@@ -29,6 +29,9 @@ internal static class GraphiteIcons
     internal static BitmapSource Image(string name) => Cache.GetOrAdd(name,
         key => Desktop.Dispatcher.Invoke(() => Render(key)));
 
+    internal static string BatteryGlyph(int? percent) => percent is int p
+        ? "battery-" + Math.Clamp(p, 0, 100).ToString(CultureInfo.InvariantCulture) : "battery";
+
     internal static IconInfo Clock(DateTime local) =>
         DockIconFile.Create(Desktop.Dispatcher.Invoke(() => Render("digital-clock", local)), "\uE823");
 
@@ -64,7 +67,15 @@ internal static class GraphiteIcons
             void Draw(string path, bool fill = false) =>
                 dc.DrawGeometry(fill ? ink : null, fill ? null : pen, Geometry.Parse(path));
             var mark = BrandPaths.Get(name);
-            if (mark is not null)
+            if (name.StartsWith("battery-", StringComparison.Ordinal) &&
+                int.TryParse(name.AsSpan(8), NumberStyles.None, CultureInfo.InvariantCulture, out int charge))
+            {
+                dc.DrawRoundedRectangle(null, new Pen(ink, 1.5), new Rect(1.1, 5.8, 19, 12.4), 3, 3);
+                Draw("M22.6 10.5V13.5");
+                if (charge > 0)
+                    dc.DrawRoundedRectangle(ink, null, new Rect(3, 7.7, Math.Max(1, 15.2 * charge / 100), 8.6), 1.3, 1.3);
+            }
+            else if (mark is not null)
             {
                 dc.PushTransform(new ScaleTransform(0.91, 0.91, 12, 12));
                 Draw(mark, true);

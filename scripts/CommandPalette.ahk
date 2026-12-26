@@ -17,8 +17,13 @@ OpenOnSoloTap(key) {
     if (A_PriorKey != key)
         return
 
-    if ProcessExist("Microsoft.CmdPal.UI.exe")
-        Send "^!{Space}"
-    else
-        Send "^{Esc}"
+    ; Activate the registered protocol directly. A synthetic Space can
+    ; reach a fullscreen player when the global shortcut is unavailable.
+    if ProcessExist("Microsoft.CmdPal.UI.exe") {
+        try {
+            Run "x-cmdpal://"
+            return
+        }
+    }
+    Send "^{Esc}"
 }

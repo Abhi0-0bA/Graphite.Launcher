@@ -126,7 +126,7 @@ internal static class NotificationBanners
                     var artwork = await NotificationArtwork.Resolve(notification, sender, title);
                     if (_timer is null || generation != _generation) return;
                     if (!NotificationSenders.Rule(sender).CanBanner(notification.CreationTime.UtcTicks)) continue;
-                    Show(sender, title, string.Join(" ", lines.Skip(1)), notification.CreationTime.UtcTicks, artwork);
+                    Show(sender, title, string.Join("\n", lines.Skip(1)), notification.CreationTime.UtcTicks, artwork);
                 }
                 catch (Exception) { /* A toast may expire or deny access during enumeration. */ }
             }

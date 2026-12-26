@@ -12,7 +12,7 @@
   <Identity
     Name="AbhirajSingh.GraphiteLauncherforDock"
     Publisher="CN=D78BB662-D01D-4123-AFF4-5B63BCE24B49"
-    Version="0.7.0.0" />
+    Version="0.8.0.0" />
   <!-- Microsoft Store product identity. Keep the development manifest separate. -->
 
   <Properties>

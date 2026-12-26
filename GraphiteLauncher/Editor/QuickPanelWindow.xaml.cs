@@ -20,7 +20,8 @@ internal sealed partial class QuickPanelWindow : Window
     private QuickPanelData _data;
     private PanelKind _kind;
     private readonly MediaBand? _media;
-    private readonly FlyoutHover _hover;
+    private readonly FlyoutLifetime _lifetime;
+    private bool _promptOpen;
     private readonly DispatcherTimer _refresh = new() { Interval = TimeSpan.FromSeconds(3) };
     private readonly DispatcherTimer _quietRefresh = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly string? _quietConfigPath;
@@ -38,7 +39,7 @@ internal sealed partial class QuickPanelWindow : Window
         if (kind == PanelKind.Bluetooth) _refresh.Interval = TimeSpan.FromSeconds(10);
         InitializeComponent();
         FlyoutAppearance.Style((Border)Content);
-        if (kind == PanelKind.Battery) { Height = 440; SearchBox.Visibility = Visibility.Collapsed; }
+        if (kind == PanelKind.Battery) { Height = 416; SearchBox.Visibility = Visibility.Collapsed; }
         if (kind == PanelKind.Notifications)
         {
             QuietRow.Visibility = Visibility.Visible;
@@ -48,25 +49,34 @@ internal sealed partial class QuickPanelWindow : Window
             Closed += (_, _) => _quietRefresh.Stop();
         }
         Title = Heading.Text = _data.Title;
+        Hint.Text = "Search " + _data.Title.ToLowerInvariant();
         HeaderIcon.Source = GraphiteIcons.Image(_data.Glyph);
         Back.Visibility = kind is PanelKind.Mixer or PanelKind.ClockPicker ? Visibility.Visible : Visibility.Collapsed;
         OutputPicker.Visibility = kind == PanelKind.Mixer ? Visibility.Visible : Visibility.Collapsed;
-        _hover = new(this, () => _acting || OutputPicker.IsDropDownOpen || (_reading && _kind == PanelKind.Wifi && _rows.Length == 0) || _bars.Values.Any(b => b.IsEditing));
+        _lifetime = new(this, () => _promptOpen || OutputPicker.IsDropDownOpen || _bars.Values.Any(b => b.IsMouseCaptureWithin));
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); else if (e.Key == Key.F5) _ = Read(true); };
         Loaded += async (_, _) => { Search.Focus(); await Read(true); if (!_closed) _refresh.Start(); };
         _refresh.Tick += async (_, _) => await Read(false);
         Closed += (_, _) => { _closed = true; _refresh.Stop(); if (_active == this) _active = null; };
     }
 
-    internal static void Open(PanelKind kind, MediaBand? media = null) =>
+    internal static void Open(PanelKind kind, MediaBand? media = null, bool fromBanner = false) =>
         _ = Desktop.Dispatcher.InvokeAsync(() =>
         {
-            if (_active?._kind == kind || (kind == PanelKind.Audio && _active?._kind == PanelKind.Mixer)) { CloseActive(); return; }
+            if (fromBanner && _active is { _kind: PanelKind.Notifications } center && !center._lifetime.Closing)
+            {
+                center.Search.Clear();
+                center.Scroller.ScrollToTop();
+                center.Activate();
+                _ = center.Read(true);
+                return;
+            }
+            if (!fromBanner && (_active?._kind == kind || (kind == PanelKind.Audio && _active?._kind == PanelKind.Mixer))) { CloseActive(); return; }
             CloseActive();
             TrayWindow.CloseActive();
             var window = new QuickPanelWindow(kind, media);
             _active = window;
-            FlyoutHover.Position(window);
+            FlyoutLifetime.Position(window);
             window.Show();
         });
 
@@ -90,13 +100,14 @@ internal sealed partial class QuickPanelWindow : Window
 
     private async Task Read(bool manual)
     {
-        if (_closed || _reading || _acting) return;
+        if (_closed || _reading || _acting || (!manual && Keyboard.FocusedElement is RichTextBox { Selection.IsEmpty: false })) return;
         _reading = true;
         if (manual) Status.Text = "Refreshing…";
         try
         {
             var rows = await _data.ReadAsync(manual);
             if (_closed) return;
+            if (!manual && Keyboard.FocusedElement is RichTextBox { Selection.IsEmpty: false }) return;
             Display(rows);
             if (manual || Status.Text == "Refreshing…") Status.Text = "";
         }
@@ -108,6 +119,8 @@ internal sealed partial class QuickPanelWindow : Window
     {
         bool changed = !_rendered.Select(Signature).SequenceEqual(rows.Select(Signature));
         _rows = rows;
+        if (_kind == PanelKind.Battery && rows.FirstOrDefault()?.Battery is { } power)
+            HeaderIcon.Source = GraphiteIcons.Image(GraphiteIcons.BatteryGlyph(power.Percent));
         ClearAll.Visibility = _kind == PanelKind.Notifications && rows.Any(r => r.Action is not null && r.Key.Length > 0)
             ? Visibility.Visible : Visibility.Collapsed;
         if (_kind == PanelKind.Mixer)
@@ -155,28 +168,36 @@ internal sealed partial class QuickPanelWindow : Window
         foreach (var row in visible)
         {
             if (row.Battery is not null) { Rows.Children.Add(new BatterySummaryView(row.Battery)); continue; }
+            if (row.Received is not null)
+            {
+                Rows.Children.Add(NotificationCard(row));
+                continue;
+            }
             if (section != row.Section)
             {
                 section = row.Section;
-                Rows.Children.Add(new TextBlock { Text = section, FontSize = 12, Foreground = Brushes.LightGray,
-                    Margin = new Thickness(12, 12, 10, 4) });
+                Rows.Children.Add(new TextBlock { Text = section, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Brushes.Silver,
+                    Margin = new Thickness(13, 15, 10, 6) });
             }
             var lines = new StackPanel();
-            lines.Children.Add(new TextBlock { Text = row.Title, FontSize = 14, TextWrapping = TextWrapping.Wrap });
-            if (row.Detail.Length > 0) lines.Children.Add(new TextBlock { Text = row.Detail, FontSize = 12,
+            lines.Children.Add(new TextBlock { Text = row.Title, FontWeight = FontWeights.Medium, FontSize = 14, LineHeight = 20, TextWrapping = TextWrapping.Wrap });
+            if (row.Detail.Length > 0) lines.Children.Add(new TextBlock { Text = row.Detail, FontSize = 12.5, LineHeight = 18,
                 TextWrapping = TextWrapping.Wrap, Foreground = Brushes.LightGray, Margin = new Thickness(0, 3, 0, 0) });
             var body = new DockPanel();
-            var icon = new Image { Source = row.Artwork ?? GraphiteIcons.Image(row.Glyph), Width = 21, Height = 21,
-                Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
-            DockPanel.SetDock(icon, Dock.Left);
-            body.Children.Add(icon);
+            var mark = new Grid { Width = 29, Height = 29, Margin = new Thickness(0, 0, 12, 0),
+                VerticalAlignment = VerticalAlignment.Center };
+            mark.Children.Add(new Image { Source = row.Artwork ?? GraphiteIcons.Image(row.Glyph), Width = 22, Height = 22 });
             if (row.Default)
             {
-                var dot = new Ellipse { Width = 8, Height = 8, Fill = new SolidColorBrush(Color.FromRgb(80, 190, 123)),
-                    VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 5, 0), ToolTip = "Active" };
-                DockPanel.SetDock(dot, Dock.Right);
-                body.Children.Add(dot);
+                var badge = new Border { Width = 13, Height = 13, CornerRadius = new CornerRadius(7),
+                    Background = new SolidColorBrush(Color.FromRgb(110, 218, 148)),
+                    BorderBrush = new SolidColorBrush(Color.FromRgb(34, 34, 36)), BorderThickness = new Thickness(1.5),
+                    HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
+                    Child = new Path { Data = Geometry.Parse("M 1,4 L 3.3,6.3 L 7.5,1.8"), Stroke = Brushes.Black,
+                        StrokeThickness = 1.25, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+                mark.Children.Add(badge);
             }
+            body.Children.Add(mark);
             if (row.Volume is not null)
             {
                 var bar = new VolumeBar(row.Volume, row.Title, message => Status.Text = message);
@@ -193,7 +214,9 @@ internal sealed partial class QuickPanelWindow : Window
             body.Children.Add(lines);
             if (row.ActionLabel is null && (row.Action != null || row.Navigate is not null))
             {
-                var button = new Button { Content = body, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+                var button = new Button { Content = body, HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 1, 0, 1) };
+                if (_kind == PanelKind.Bluetooth && row.Section == "Paired devices")
+                    button.ToolTip = row.Default ? "Disconnect" : "Connect";
                 button.Click += async (_, _) =>
                 {
                     var current = _rows.FirstOrDefault(r => Signature(r) == Signature(row));
@@ -204,6 +227,7 @@ internal sealed partial class QuickPanelWindow : Window
             }
             else Rows.Children.Add(new Border { Padding = new Thickness(12, 8, 12, 8), Child = body });
         }
+        if (_expandedKey is not null && !_rows.Any(r => r.Key == _expandedKey)) _expandedKey = null;
         if (Rows.Children.Count == 0) Rows.Children.Add(new TextBlock { Text = "No matching items", Margin = new Thickness(12, 20, 12, 10) });
         Scroller.UpdateLayout();
         Scroller.ScrollToVerticalOffset(offset);
@@ -221,7 +245,7 @@ internal sealed partial class QuickPanelWindow : Window
             if (!_closed) result = await action();
         }
         catch (Exception ex) { result = ex.Message; }
-        finally { _acting = false; _hover.Grace(120); }
+        finally { _acting = false; }
         if (_closed) return false;
         await Read(false);
         if (!_closed) Status.Text = result ?? "";
@@ -246,6 +270,7 @@ internal sealed partial class QuickPanelWindow : Window
             if (kind == PanelKind.Mixer) OutputPicker.SelectedItem = "Default device";
             _data = new(kind, _media, RequestPassword);
             Title = Heading.Text = _data.Title;
+            Hint.Text = "Search " + _data.Title.ToLowerInvariant();
             HeaderIcon.Source = GraphiteIcons.Image(_data.Glyph);
             Back.Visibility = kind is PanelKind.Mixer or PanelKind.ClockPicker ? Visibility.Visible : Visibility.Collapsed;
             OutputPicker.Visibility = kind == PanelKind.Mixer ? Visibility.Visible : Visibility.Collapsed;
@@ -278,8 +303,8 @@ internal sealed partial class QuickPanelWindow : Window
         actions.Children.Add(cancel); actions.Children.Add(connect); panel.Children.Add(actions);
         prompt.Content = panel;
         prompt.Loaded += (_, _) => password.Focus();
-        var result = prompt.ShowDialog() == true ? password.Password : null;
-        password.Clear();
-        return result;
+        _promptOpen = true;
+        try { return prompt.ShowDialog() == true ? password.Password : null; }
+        finally { password.Clear(); _promptOpen = false; }
     }
 }

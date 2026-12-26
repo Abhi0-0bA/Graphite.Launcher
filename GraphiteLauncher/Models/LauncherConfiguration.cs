@@ -21,8 +21,8 @@ internal sealed record SenderRule(string Name, bool Enabled = true, bool Banner 
     };
 }
 
-internal sealed record AppearanceSettings(int MenuOpacity = 92, int BannerOpacity = 88, int CornerRadius = 14,
-    int HoverDelay = 120, string Surface = "Graphite", bool CompactBatteries = true);
+internal sealed record AppearanceSettings(int MenuOpacity = 92, int BannerOpacity = 88, int CornerRadius = 20,
+    int HoverDelay = 120, string Surface = "Graphite", bool CompactBatteries = true, int BannerSeconds = 4);
 
 // Control targets are stable command suffixes. Empty artwork follows the current state.
 internal static class ControlPresets

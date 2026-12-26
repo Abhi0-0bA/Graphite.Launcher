@@ -4,6 +4,8 @@ using System.Linq;
 using GraphiteLauncher.Editor;
 using GraphiteLauncher.Models;
 using System.Windows;
+using System.Windows.Controls;
+using Status = Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using GraphiteLauncher.Artwork;
@@ -58,19 +60,12 @@ internal static class DesktopChecks
         Console.WriteLine($"Tray catalog: {snapshot.Entries.Length} entries, source = {snapshot.Origin}, images = {snapshot.Entries.Count(x => x.Icon != null)}.");
         Desktop.Dispatcher.Invoke(CheckTray);
         Desktop.Dispatcher.Invoke(CheckQuickPanels);
-        var flyout = new Rect(100, 40, 470, 520);
-        var dock = new Rect(0, 0, 1920, 24);
-        if (!FlyoutHover.ContainsHotZone(flyout, dock, new Point(300, 30), 8, 48) ||
-            !FlyoutHover.ContainsHotZone(flyout, dock, new Point(96, 250), 8, 48) ||
-            !FlyoutHover.ContainsHotZone(flyout, dock, new Point(300, 566), 8, 48) ||
-            FlyoutHover.ContainsHotZone(flyout, dock, new Point(900, 30), 8, 48) ||
-            FlyoutHover.ContainsHotZone(flyout, dock, new Point(90, 250), 8, 48) ||
-            FlyoutHover.ContainsHotZone(flyout, Rect.Empty, new Point(300, 29), 8, 48) ||
-            !FlyoutHover.ContainsHotZone(new Rect(100, 100, 470, 520), new Rect(0, 640, 1920, 24), new Point(300, 630), 8, 48) ||
-            !FlyoutHover.ContainsHotZone(new Rect(-500, 100, 470, 520), new Rect(-550, 0, 30, 1080), new Point(-510, 300), 8, 48) ||
-            FlyoutHover.ContainsHotZone(flyout, new Rect(0, -200, 1920, 24), new Point(300, -40), 8, 48))
-            throw new InvalidDataException("Flyout hover margin or dock bridge geometry");
-        Console.WriteLine("PASS: DPI-scaled flyout hover margin and bounded Dock-to-menu bridge geometry.");
+        Desktop.Dispatcher.Invoke(CheckNotificationCards);
+        if (!MediaBand.IsPlaying(Status.Playing, false) || MediaBand.IsPlaying(Status.Paused, true) ||
+            !MediaBand.IsPlaying(Status.Changing, true) || MediaBand.IsPlaying(Status.Opened, false) ||
+            MediaBand.IsPlaying(null, true) || MediaBand.IsPlaying(Status.Stopped, true))
+            throw new InvalidDataException("Playback transitions");
+        Console.WriteLine("PASS: Stable transport state during session changes.");
         Desktop.Dispatcher.Invoke(() =>
         {
             if (BatterySnapshot.HealthPercent(61700, 83000) != 74 || BatterySnapshot.HealthPercent(100, 0) is not null)
@@ -88,7 +83,8 @@ internal static class DesktopChecks
             batteryContent.Measure(new Size(batteryPanel.Width, batteryPanel.Height));
             batteryContent.Arrange(new Rect(0, 0, batteryPanel.Width, batteryPanel.Height));
             batteryContent.UpdateLayout();
-            if (batteryPanel.Scroller.ExtentHeight > batteryPanel.Scroller.ViewportHeight + 1) throw new InvalidDataException("Battery panel requires scrolling");
+            if (batteryPanel.Scroller.ComputedVerticalScrollBarVisibility == Visibility.Visible) throw new InvalidDataException("Battery panel requires scrolling");
+            Preview(batteryPanel, "battery");
             batteryPanel.Close();
             Console.WriteLine("PASS: Battery summary, compact artwork and translucent appearance.");
         });
@@ -118,6 +114,10 @@ internal static class DesktopChecks
         var app = LauncherPresets.Create("Windows Terminal", []);
         var hidden = BandLayout.App(app with { ShowLabel = false }, store, "app");
         var palette = BandLayout.App(LauncherPresets.Create("Command Palette", []), store, "app");
+        var commandBrowser = BandLayout.App(LauncherPresets.Create("Command browser", []), store, "app");
+        if (commandBrowser.Title != "" || commandBrowser.Subtitle != "Browser" ||
+            DockInteraction.Gesture(commandBrowser.Subtitle) == DockInteraction.PaletteHint)
+            throw new InvalidDataException("Command browser must stay icon-only and not trigger palette hover");
         if (hidden.Title != "" || hidden.Command?.Name != app.Name || palette.Title != "" ||
             BandLayout.App(app, store, "app").Title != app.Name ||
             DockInteraction.Gesture(palette.Subtitle) != DockInteraction.PaletteHint ||
@@ -148,6 +148,15 @@ internal static class DesktopChecks
                 band.Items[1].Title != (visible ? "35%" : ""))
                 throw new InvalidDataException("Live label refresh");
         }
+        layout.Battery(battery, 12);
+        string? low = battery.Icon?.Dark?.Icon;
+        layout.Battery(battery, 93);
+        if (low == battery.Icon?.Dark?.Icon || battery.Icon?.Dark?.Icon != battery.Command?.Icon?.Dark?.Icon)
+            throw new InvalidDataException("Battery level artwork must change with charge");
+        layout.Apply([ControlPresets.SystemInfo[3] with { IconPath = "graphite:app" }], store, _ => battery);
+        layout.Battery(battery, 15);
+        if (battery.Icon?.Dark?.Icon != GraphiteIcons.For("graphite:app").Dark.Icon)
+            throw new InvalidDataException("Custom battery icon was lost");
         layout.Apply([ControlPresets.SystemInfo[4]], store, _ => clock);
         layout.Value(clock, "15:02");
         if (clock.Title != "15:02" || !string.IsNullOrEmpty(clock.Icon?.Dark?.Icon) || !string.IsNullOrEmpty(clock.Command?.Icon?.Dark?.Icon))
@@ -250,6 +259,7 @@ internal static class DesktopChecks
             tray.Display([.. items, new("Spotify", "Spotify", "", GraphiteIcons.Image("spotify")),
                 new("Browser", "Browser", "", GraphiteIcons.Image("browser"))]);
             var panel = (FrameworkElement)tray.Content;
+            panel.Opacity = 1;
             panel.Measure(new Size(414, 480));
             panel.Arrange(new Rect(0, 0, 414, 480));
             panel.UpdateLayout();
@@ -268,6 +278,78 @@ internal static class DesktopChecks
         if (pixel[0] != pixel[1] || pixel[1] != pixel[2] || pixel[3] != 120)
             throw new InvalidDataException("Tray monochrome conversion must preserve alpha");
         Console.WriteLine("PASS: Tray search, Explorer filter, live refresh scroll and selection, snapshot menu guard, empty state and monochrome alpha.");
+    }
+
+    private static void Preview(Window window, string name)
+    {
+        if (Environment.GetEnvironmentVariable("GRAPHITE_TEST_PREVIEW") != "1") return;
+        var panel = (FrameworkElement)window.Content;
+        panel.Opacity = 1;
+        panel.Measure(new Size(window.Width, window.Height));
+        panel.Arrange(new Rect(0, 0, window.Width, window.Height));
+        panel.UpdateLayout();
+        var bitmap = new RenderTargetBitmap((int)window.Width, (int)window.Height, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(panel);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var output = File.Create(Path.Combine(AppContext.BaseDirectory, name + "-preview.png"));
+        encoder.Save(output);
+    }
+
+    private static void CheckNotificationCards()
+    {
+        var clock = new BannerLifetime(4000);
+        var point = new Point(140, 85);
+        clock.Start(point, 0);
+        if (clock.Expired(point, true, 3999) || !clock.Expired(point, true, 4000))
+            throw new InvalidDataException("Stationary cursor must not pin a new banner");
+        clock.Start(point, 0);
+        if (clock.Expired(new Point(142, 87), true, 3300) || clock.Expired(new Point(142, 87), true, 14000) ||
+            clock.Expired(point, false, 15000) || clock.Expired(point, false, 18999) || !clock.Expired(point, false, 19000))
+            throw new InvalidDataException("Hover must pause and reset the full countdown");
+        if (NotificationText.Code("Your OTP is 012345.") != "012345" ||
+            NotificationText.Code("456 123 is your verification code") != "456123" ||
+            NotificationText.Code("Order 874512 received.") != null ||
+            NotificationText.Code("Login code at https://example.org/12345") != null ||
+            NotificationText.Links("file:///temp javascript:alert(1) https://example.org/a?x=1.").Single().Text != "https://example.org/a?x=1")
+            throw new InvalidDataException("Notification links or code extraction");
+        var panel = new QuickPanelWindow(PanelKind.Notifications);
+        var rows = Enumerable.Range(0, 8).Select(i => new PanelRow(i == 0 ? "Messages" : "Calendar",
+            i == 0 ? "Sign in to your account" : "Upcoming meeting",
+            i == 0 ? "Your verification code is 014356. Visit https://example.org/account for help." : "Design review begins in ten minutes.",
+            i == 0 ? "phone" : "clock", () => throw new InvalidDataException("Opening a message must not dismiss it"),
+            "test" + i, Received: DateTimeOffset.Now.AddMinutes(-i))).ToArray();
+        panel.Display(rows);
+        var root = (FrameworkElement)panel.Content;
+        root.Measure(new Size(panel.Width, panel.Height));
+        root.Arrange(new Rect(0, 0, panel.Width, panel.Height));
+        root.UpdateLayout();
+        if (panel.Rows.Children.Count != rows.Length || panel.Scroller.ScrollableHeight <= 0 ||
+            panel.Scroller.ActualWidth - panel.Rows.ActualWidth < 10)
+            throw new InvalidDataException("Cards must be flat with a separate scroll track");
+        var card = (StackPanel)((Border)panel.Rows.Children[0]).Child;
+        var header = (DockPanel)card.Children[0];
+        ((Button)header.Children[1]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        card = (StackPanel)((Border)panel.Rows.Children[0]).Child;
+        var text = card.Children.OfType<RichTextBox>().Single();
+        if (!text.IsReadOnly || !text.IsDocumentEnabled || card.Children.OfType<Button>().Single().Content as string != "Copy code")
+            throw new InvalidDataException("Read-only notification text and code action");
+        text.SelectAll();
+        if (!text.Selection.Text.Contains("014356", StringComparison.Ordinal)) throw new InvalidDataException("Message selection");
+        text.Selection.Select(text.Document.ContentStart, text.Document.ContentStart);
+        Preview(panel, "notifications");
+        panel.Close();
+        var banner = new NotificationBannerWindow("Messages", rows[0].Title, rows[0].Detail, GraphiteIcons.Image("phone"));
+        Preview(banner, "banner");
+        banner.Close();
+        var bluetooth = new QuickPanelWindow(PanelKind.Bluetooth);
+        bluetooth.Display([new("Radio", "Turn Bluetooth off", "On", "bluetooth"),
+            new("Paired devices", "MX Master 4", "Connected \u00b7 Low Energy \u00b7 40%", "mouse", Default: true),
+            new("Paired devices", "Wireless headset", "Connected \u00b7 Classic \u00b7 75%", "headphones", Default: true),
+            .. Enumerable.Range(1, 12).Select(i => new PanelRow("Paired devices", "Keyboard " + i, "Paired \u00b7 Low Energy", "keyboard"))]);
+        Preview(bluetooth, "bluetooth");
+        bluetooth.Close();
+        Console.WriteLine("PASS: Active hover, countdown reset, links, code extraction, selectable cards and scroll gutter.");
     }
 
     private static void CheckQuickPanels()

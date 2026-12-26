@@ -8,6 +8,7 @@ using GraphiteLauncher.Services;
 using GraphiteLauncher.Models;
 using Microsoft.CommandPalette.Extensions.Toolkit;
 using Windows.Media.Control;
+using PlaybackStatus = Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus;
 using static GraphiteLauncher.Bands.BandCommand;
 
 namespace GraphiteLauncher.Bands;
@@ -26,7 +27,9 @@ internal sealed partial class MediaBand : IDisposable
     private readonly object _playbackLock = new();
     private bool _disposed;
     private readonly object _audioLock = new();
-    private int _busy;
+    private int _busy, _toggling, _pendingRefresh;
+    private readonly Timer _recheck;
+    private int _rechecks;
     private bool? _playing;
     private string _source = "";
     private MediaSource? _playback;
@@ -43,7 +46,8 @@ internal sealed partial class MediaBand : IDisposable
         Band = new WrappedDockItem([_previous, _toggle, _next, _volume, _track], "org.graphite.launcher.media", "Graphite Launcher: Media player controls")
         { Icon = GraphiteIcons.For("graphite:music") };
         _layout = new BandLayout(Band, "media");
-        _timer = new Timer(state => _ = RefreshAsync(), null, 0, 1500);
+        _recheck = new Timer(_ => Recheck());
+        _timer = new Timer(state => _ = RefreshAsync(), null, 0, 1250);
     }
 
     internal void Configure(ConfigurationStore store) => _layout.Apply(store.Media, store, target => target switch
@@ -69,24 +73,67 @@ internal sealed partial class MediaBand : IDisposable
 
     private async Task ToggleAsync()
     {
+        if (Interlocked.Exchange(ref _toggling, 1) != 0) return;
         try
         {
             var session = _manager?.GetCurrentSession();
-            if (session is null || !await session.TryTogglePlayPauseAsync()) Press(0xB3);
-            UpdatePlayback(session);
+            if (session is null) { Press(0xB3); return; }
+            var info = session.GetPlaybackInfo();
+            // Ask for the intended state where possible. Never retry an
+            // ambiguous transport failure with a second global toggle.
+            if (info.PlaybackStatus == PlaybackStatus.Playing && info.Controls.IsPauseEnabled)
+                await session.TryPauseAsync();
+            else if (info.PlaybackStatus == PlaybackStatus.Paused && info.Controls.IsPlayEnabled)
+                await session.TryPlayAsync();
+            else if (!await session.TryTogglePlayPauseAsync() && _manager?.GetCurrentSession() == session)
+                Press(0xB3);
         }
-        catch (Exception) { try { Press(0xB3); } catch (Exception) { } }
+        catch (Exception) { /* A closing app can invalidate its session mid-request. */ }
+        finally
+        {
+            Volatile.Write(ref _toggling, 0);
+            ScheduleRecheck();
+        }
+    }
+
+    // Some browser sessions notify just before the new playback state is
+    // readable. Resample for a short burst independently of artwork and audio.
+    private void ScheduleRecheck()
+    {
+        lock (_playbackLock)
+        {
+            if (_disposed) return;
+            _rechecks = 4;
+            _recheck.Change(35, Timeout.Infinite);
+        }
+    }
+
+    private void Recheck()
+    {
+        lock (_playbackLock)
+        {
+            if (_disposed) return;
+            try { Observe(_manager?.GetCurrentSession()); }
+            catch (Exception) { /* Retry transient browser session changes. */ }
+            if (--_rechecks > 0) _recheck.Change(100 * (4 - _rechecks), Timeout.Infinite);
+        }
     }
 
     private void CurrentSessionChanged(GlobalSystemMediaTransportControlsSessionManager sender, CurrentSessionChangedEventArgs args)
     {
-        try { Observe(sender.GetCurrentSession()); } catch (Exception) { }
+        lock (_playbackLock)
+        {
+            if (_disposed || sender != _manager) return;
+            try { Observe(sender.GetCurrentSession()); } catch (Exception) { }
+        }
+        ScheduleRecheck();
         _ = RefreshAsync();
     }
 
     private void PlaybackChanged(GlobalSystemMediaTransportControlsSession sender, PlaybackInfoChangedEventArgs args)
     {
         try { UpdatePlayback(sender); } catch (Exception) { }
+        ScheduleRecheck();
     }
 
     private void Observe(GlobalSystemMediaTransportControlsSession? session)
@@ -104,12 +151,19 @@ internal sealed partial class MediaBand : IDisposable
         }
     }
 
+    internal static bool IsPlaying(PlaybackStatus? status, bool? previous) => status switch
+    {
+        PlaybackStatus.Playing => true,
+        PlaybackStatus.Changing or PlaybackStatus.Opened => previous ?? false,
+        _ => false,
+    };
+
     private void UpdatePlayback(GlobalSystemMediaTransportControlsSession? session)
     {
         lock (_playbackLock)
         {
             if (_disposed || session != _observed) return;
-            var playing = session?.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+            var playing = IsPlaying(session?.GetPlaybackInfo()?.PlaybackStatus, _playing);
             if (_playing == playing) return;
             _layout.Icon(_toggle, GraphiteIcons.For(playing ? "graphite:pause" : "graphite:play"));
             _playing = playing;
@@ -118,7 +172,11 @@ internal sealed partial class MediaBand : IDisposable
 
     private async Task RefreshAsync()
     {
-        if (Interlocked.Exchange(ref _busy, 1) != 0) return;
+        if (Interlocked.Exchange(ref _busy, 1) != 0)
+        {
+            Volatile.Write(ref _pendingRefresh, 1);
+            return;
+        }
         try
         {
             try { Adjust(); }
@@ -133,16 +191,27 @@ internal sealed partial class MediaBand : IDisposable
                     manager.CurrentSessionChanged += CurrentSessionChanged;
                 }
             }
-            var session = _manager.GetCurrentSession();
-            Observe(session);
-            var metadata = session is null ? null : await session.TryGetMediaPropertiesAsync();
+            GlobalSystemMediaTransportControlsSession? session;
+            lock (_playbackLock)
+            {
+                if (_disposed) return;
+                session = _manager.GetCurrentSession();
+                Observe(session);
+            }
+            // A failed title lookup must not tear down transport subscriptions.
+            GlobalSystemMediaTransportControlsSessionMediaProperties? metadata;
+            try { metadata = session is null ? null : await session.TryGetMediaPropertiesAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3)); }
+            catch (Exception) { return; }
+            lock (_playbackLock) { if (_disposed || session != _observed) return; }
             var title = string.IsNullOrWhiteSpace(metadata?.Title) ? "No media" : metadata.Title;
             var id = session?.SourceAppUserModelId ?? "";
             var source = new MediaSource(id, metadata?.Title ?? "");
             var mark = Indicators.Media(id, title, metadata?.AlbumTitle);
             if (_source != id + "|" + mark)
             {
-                _layout.Icon(_track, await MediaApp.IconAsync(source, mark));
+                var artwork = await MediaApp.IconAsync(source, mark);
+                lock (_playbackLock) { if (_disposed || session != _observed) return; }
+                _layout.Icon(_track, artwork);
                 _source = id + "|" + mark;
             }
             _track.Subtitle = string.IsNullOrWhiteSpace(metadata?.Artist) ? title : $"{title} — {metadata.Artist}";
@@ -158,6 +227,7 @@ internal sealed partial class MediaBand : IDisposable
                 if (_observed is not null) _observed.PlaybackInfoChanged -= PlaybackChanged;
                 _manager = null;
                 _observed = null;
+                UpdatePlayback(null);
             }
             Volatile.Write(ref _playback, null);
             _track.Subtitle = "Media unavailable";
@@ -168,7 +238,11 @@ internal sealed partial class MediaBand : IDisposable
                 _source = "";
             }
         }
-        finally { Volatile.Write(ref _busy, 0); }
+        finally
+        {
+            Volatile.Write(ref _busy, 0);
+            if (!_disposed && Interlocked.Exchange(ref _pendingRefresh, 0) != 0) _ = Task.Run(RefreshAsync);
+        }
     }
 
     public void Dispose()
@@ -177,6 +251,7 @@ internal sealed partial class MediaBand : IDisposable
         lock (_playbackLock)
         {
             _disposed = true;
+            _recheck.Dispose();
             if (_manager is not null) _manager.CurrentSessionChanged -= CurrentSessionChanged;
             if (_observed is not null) _observed.PlaybackInfoChanged -= PlaybackChanged;
         }

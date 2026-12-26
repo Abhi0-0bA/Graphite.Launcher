@@ -57,7 +57,7 @@ if (args.Contains("--repair-test"))
     {
         var store = new ConfigurationStore(file);
         var defaults = store.Load();
-        Check(defaults.Count == 5 && defaults[0].Kind == "palette", "Creates palette and four app launchers");
+        Check(defaults.Count == 5 && defaults[0].Kind == "browser" && defaults[0].Id == "palette", "Creates command browser and four app launchers");
         var blank = new LauncherConfiguration(1, defaults.Skip(1).Select(x => x with { Target = "" }).ToList());
         File.WriteAllText(file, System.Text.Json.JsonSerializer.Serialize(blank, LauncherJsonContext.Default.LauncherConfiguration));
         var repaired = store.Load();
@@ -108,7 +108,7 @@ var migrated = LauncherPresets.Upgrade(new(1, [
     new("chatgpt", "Assistant", "appId", "my.chat", "personal.ico"),
     new("palette", "User shortcut", "path", "custom.exe", "shortcut.ico"),
 ]));
-Check(migrated.Version == 2 && migrated.Launchers[0].Kind == "palette" &&
+Check(migrated.Version == 2 && migrated.Launchers[0].Kind == "browser" &&
       migrated.Launchers.Select(x => x.Id).Distinct().Count() == 4, "Upgrade handles existing IDs");
 Check(migrated.Launchers[1] == new LauncherEntry("spotify", "Music", "appId", "my.music", "graphite:spotify") &&
       migrated.Launchers[2].IconPath == "personal.ico", "Only stock icons change during upgrade");
@@ -146,10 +146,20 @@ var path = Path.Combine(scratch.FullName, "launchers.json");
 try
 {
     var store = new ConfigurationStore(path);
+    var oldCommand = new LauncherEntry("palette", "Command Palette", "palette", "x-cmdpal://", "graphite:command");
+    var optionalPalette = LauncherPresets.Create("Command Palette", []);
+    var commandProfile = new LauncherConfiguration(3, [example, oldCommand, optionalPalette]);
+    store.Save(commandProfile);
+    var converted = store.Load();
+    Check(converted.SequenceEqual(new[] { example, LauncherPresets.Create("Command browser", []), optionalPalette }),
+        "Stock command opens the default browser without changing dock order, icon, or ID; explicit palette remains");
+    var persisted = File.ReadAllText(path);
+    Check(store.Load().SequenceEqual(converted) && File.ReadAllText(path) == persisted,
+        "Command browser migration persists and is idempotent");
     migrated.Launchers.RemoveAt(0);
     migrated.Launchers.Reverse();
-    store.Save(migrated);
-    Check(store.Load().SequenceEqual(migrated.Launchers), "Ordering and palette removal survive reload");
+    store.Save(migrated, persisted);
+    Check(store.Load().SequenceEqual(migrated.Launchers), "Ordering and command icon removal survive reload");
     Check(store.Media.Count == 5 && store.SystemInfo.Count == 6, "Existing profiles receive default controls");
     Check(!store.LiveTrayEnabled && !store.HideTaskbar, "Existing profiles leave experimental and hiding features off");
     var v3 = new LauncherConfiguration(3, migrated.Launchers, [], [ControlPresets.SystemInfo[3] with { ShowLabel = false }], true, true);
@@ -157,12 +167,18 @@ try
     Check(store.Load().SequenceEqual(migrated.Launchers) && store.Media.Count == 0 &&
         store.SystemInfo.Single().ShowLabel == false, "Empty bands and hidden labels survive saving");
     Check(store.LiveTrayEnabled && store.HideTaskbar, "Feature preferences survive saving and reload");
-    var appearance = new AppearanceSettings(85, 78, 18, 180, "Slate", false);
+    var appearance = new AppearanceSettings(85, 78, 18, 180, "Slate", false, 3);
     v3 = v3 with { Appearance = appearance };
     store.Save(v3, File.ReadAllText(path));
     store.Load();
     Check(store.Appearance == appearance, "Appearance preferences survive saving and reload");
     var snapshot = File.ReadAllText(path);
+    var legacy = System.Text.Json.Nodes.JsonNode.Parse(snapshot)!;
+    legacy["appearance"]!.AsObject().Remove("bannerSeconds");
+    File.WriteAllText(path, legacy.ToJsonString());
+    store.Load();
+    Check(store.Error is null && store.Appearance.BannerSeconds == 4, "Legacy settings get a four-second countdown");
+    File.WriteAllText(path, snapshot);
     foreach (var invalid in new[] { v3 with { Media = [ControlPresets.SystemInfo[0]] },
         v3 with { Media = [ControlPresets.Media[0], ControlPresets.Media[0] with { Id = "repeat" }] } })
     {

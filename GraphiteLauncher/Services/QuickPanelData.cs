@@ -20,7 +20,7 @@ namespace GraphiteLauncher.Services;
 internal enum PanelKind { Audio, Wifi, Bluetooth, Notifications, Mixer, Clock, ClockPicker, Battery }
 internal sealed record PanelVolume(int Percent, bool Muted, Action<int> Set, Action Toggle);
 internal sealed record PanelRow(string Section, string Title, string Detail, string Glyph, Func<Task<string?>>? Action = null, string Key = "",
-    PanelVolume? Volume = null, bool Default = false, PanelKind? Navigate = null, string? ActionLabel = null, BatterySnapshot? Battery = null, System.Windows.Media.ImageSource? Artwork = null);
+    PanelVolume? Volume = null, bool Default = false, PanelKind? Navigate = null, string? ActionLabel = null, BatterySnapshot? Battery = null, System.Windows.Media.ImageSource? Artwork = null, DateTimeOffset? Received = null);
 
 internal sealed class QuickPanelData(PanelKind kind, MediaBand? media = null, Func<string, string?>? requestPassword = null)
 {
@@ -288,7 +288,7 @@ internal sealed class QuickPanelData(PanelKind kind, MediaBand? media = null, Fu
                 }
                 catch (Exception) { /* Not every device exposes a Windows battery property. */ }
             }
-            rows.Add(new("Paired devices", device.Name, (device.Connected ? "Connected · Click to disconnect" : "Paired · Click to connect") + " · " + device.Type + charge,
+            rows.Add(new("Paired devices", device.Name, (device.Connected ? "Connected" : "Paired") + " · " + device.Type + charge,
                 Indicators.Device(device.Name), () => BluetoothConnections.Toggle(key, device.ClassicId, device.LeId, device.Addresses, device.Connected), Key: key,
                 Default: device.Connected));
         }
@@ -318,9 +318,9 @@ internal sealed class QuickPanelData(PanelKind kind, MediaBand? media = null, Fu
             var id = notification.Id;
             string title = text.FirstOrDefault() ?? app;
             var artwork = await NotificationArtwork.Resolve(notification, sender, title);
-            rows.Add(new(app, title,
-                string.Join(" · ", text.Skip(1).Append(notification.CreationTime.LocalDateTime.ToString("t", System.Globalization.CultureInfo.CurrentCulture))) + " · Click to dismiss", "bell",
-                () => { listener.RemoveNotification(id); return Task.FromResult<string?>(null); }, id.ToString(System.Globalization.CultureInfo.InvariantCulture), Artwork: artwork));
+            rows.Add(new(app, title, string.Join("\n", text.Skip(1)), "bell",
+                () => { listener.RemoveNotification(id); return Task.FromResult<string?>(null); },
+                $"{id}-{notification.CreationTime.UtcTicks}", Artwork: artwork, Received: notification.CreationTime));
         }
         if (rows.Count == 0) rows.Add(new("Notifications", "You're all caught up", "", "bell"));
         rows.Add(new("Settings", NotificationBanners.Enabled ? "Graphite banners: On" : "Graphite banners: Off",

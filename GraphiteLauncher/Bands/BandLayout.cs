@@ -18,6 +18,8 @@ internal sealed class BandLayout(WrappedDockItem band, string prefix)
     private List<(LauncherEntry Entry, ListItem Item)> _ordered = [];
     private (ListItem Item, string Value)[] _devices = [];
     private bool _compactBatteries;
+    private string _batteryGlyph = "battery";
+    private string? _renderedBattery;
 
     internal static ListItem App(LauncherEntry entry, ConfigurationStore store, string prefix)
     {
@@ -57,8 +59,12 @@ internal sealed class BandLayout(WrappedDockItem band, string prefix)
                     command.Icon = entry.IconPath.Length == 0 ? new IconInfo(string.Empty) : _liveIcons[item];
                     if (entry.IconPath.Length == 0) item.Icon = command.Icon;
                 }
-                if (entry.Target == "system.battery" && entry.IconPath.Length == 0 && ControlPresets.ShowsLabel(entry))
-                    item.Icon = BatteryArtwork(command);
+                if (entry.Target == "system.battery")
+                {
+                    _renderedBattery = null;
+                    RefreshBattery(item, entry);
+                }
+                if (entry.Target != "system.clock") command.Icon = (IconInfo)item.Icon!;
                 var live = ControlPresets.HasValue(entry.Target);
                 item.Title = !ControlPresets.ShowsLabel(entry) ? string.Empty :
                     live ? _values[item] : entry.Name;
@@ -71,12 +77,36 @@ internal sealed class BandLayout(WrappedDockItem band, string prefix)
 
     private IconInfo BatteryArtwork(BandCommand command) => _compactBatteries ? GraphiteIcons.CompactBattery(command.Glyph) : (IconInfo)command.Icon!;
 
+    internal void Battery(ListItem item, int? percent)
+    {
+        lock (_gate)
+        {
+            _batteryGlyph = GraphiteIcons.BatteryGlyph(percent);
+            RefreshBattery(item, _settings.GetValueOrDefault(item));
+        }
+    }
+
+    private void RefreshBattery(ListItem item, LauncherEntry? entry)
+    {
+        if (entry is { IconPath.Length: > 0 } || _renderedBattery == _batteryGlyph) return;
+        var normal = GraphiteIcons.For("graphite:" + _batteryGlyph);
+        _liveIcons[item] = normal;
+        item.Icon = _compactBatteries && entry != null && ControlPresets.ShowsLabel(entry)
+            ? GraphiteIcons.CompactBattery(_batteryGlyph) : normal;
+        ((BandCommand)item.Command!).Icon = (IconInfo)item.Icon;
+        _renderedBattery = _batteryGlyph;
+    }
+
     internal void Icon(ListItem item, IconInfo icon)
     {
         lock (_gate)
         {
             _liveIcons[item] = icon;
-            if (!_settings.TryGetValue(item, out var entry) || entry.IconPath.Length == 0) item.Icon = icon;
+            if (!_settings.TryGetValue(item, out var entry) || entry.IconPath.Length == 0)
+            {
+                item.Icon = icon;
+                ((BandCommand)item.Command!).Icon = icon;
+            }
         }
     }
 

@@ -1,6 +1,6 @@
 # Graphite Launcher
 
-Graphite Launcher is a native C# extension for the Microsoft PowerToys Command Palette Dock. Version 0.7.0 is a release candidate for Windows 11.
+Graphite Launcher is a native C# extension for the Microsoft PowerToys Command Palette Dock. Version 0.8.0 is a release candidate for Windows 11.
 
 ## Customize the Dock
 
@@ -10,7 +10,7 @@ The editor sidebar separates Dock Customization, Dock Appearance, Graphite Notif
 
 For a built-in control, change its action or select an action already in the band to swap their positions. Remove a control to return it to the Add menu. Select **Automatic** to restore live artwork after choosing a fixed icon. Use **Show name on the Dock** or **Show live value on the Dock** to set labels per item. In the compact Dock, enable **Show titles** for each band that needs any labels. Graphite sends an empty title for icon-only items, so PowerToys can collapse the text column. Now playing keeps its live title by default. In larger Dock sizes, turn off **Show subtitles** to hide secondary text. Device batteries share a single position and style, expanding to a separate item per reporting device.
 
-Presets include Command Palette (âŒ˜), Terminal, Spotify, ChatGPT, Claude, the default browser, Files, File Explorer and custom shortcuts. To use another file manager, select the Files row and choose another app or executable. This affects only the Dock. The browser preset resolves the current Windows HTTPS handler at launch.
+Presets include the Command browser (⌘), an optional Command Palette shortcut, Terminal, Spotify, ChatGPT, Claude, the default browser, Files, File Explorer and custom shortcuts. To use another file manager, select the Files row and choose another app or executable. This affects only the Dock. The browser preset resolves the current Windows HTTPS handler at launch.
 
 ### Productivity
 
@@ -23,14 +23,14 @@ Use **Save note** to keep a scratchpad in a local plain-text file alongside your
 Use **Edit Dock** to add any combination of the three Graphite bands, then save the layout.
 
 - **Main Applications** restores matching windows before launching. The launcher matches registered app IDs and full executable paths. Windows can limit focus changes. Shortcuts, tray apps and hosted windows can fall back to normal launch.
-- **Media player controls** has previous, play/pause, next, one speaker, and the current track. Click the speaker to open the audio panel; use the wheel to adjust volume or right-click the hover surface to mute. Playback state follows Windows media session events with a periodic fallback. Click the track to restore or activate the application that owns the current Windows media session. Graphite looks for a matching window by its shell or process app ID, or a recognized executable, preferring a window whose title contains the media title. Tray-only players are activated via their registered app or existing executable (including Spotify's single-instance behavior). Full title and artist remain in the tooltip. Artwork uses recognized monochrome marks, registered app logos or the installed executable's icon, including Microsoft Edge. YouTube is shown only when Windows metadata identifies it; otherwise the actual browser icon (or a browser glyph if unavailable) is shown. Windows does not expose a browser tab ID or reliable website identity through the media session, and can restrict foreground activation.
+- **Media player controls** has previous, play/pause, next, one speaker, and the current track. Click the speaker to open the audio panel; use the wheel to adjust volume or right-click the hover surface to mute. The button shows Pause during playback and Play when paused. Graphite reads Windows media session events and checks again after transitions, independently of title and artwork lookups. Click the track to restore or activate the application that owns the current Windows media session. Graphite looks for a matching window by its shell or process app ID, or a recognized executable, preferring a window whose title contains the media title. Tray-only players are activated via their registered app or existing executable (including Spotify's single-instance behavior). Full title and artist remain in the tooltip. Artwork uses recognized monochrome marks, registered app logos or the installed executable's icon, including Microsoft Edge. YouTube is shown only when Windows metadata identifies it; otherwise the actual browser icon (or a browser glyph if unavailable) is shown. Windows does not expose a browser tab ID or reliable website identity through the media session, and can restrict foreground activation.
 - **System info** opens native Graphite Wi-Fi, Bluetooth and notification panels without needing the taskbar. Each connected accessory reporting a percentage gets its own indicator. Windows device categories and names distinguish phones, mice, keyboards and headphones. Click a percentage for details. The computer charge, local digital clock and Notification Center complete the band.
 
 Graphite uses Windows APIs for these bands. Media Controls, System Center and Paired Devices can run independently alongside it. The Command Palette SDK does not provide a way to embed their Dock controls inside a Graphite band.
 
 ### Quick panels
 
-Click the Wi-Fi, Bluetooth, bell or speaker icon to open a searchable Graphite panel. Move the pointer outside the Dock, the gap between it and the panel, and the 8-DIP invisible hover margin around the panel for about 120 milliseconds to close it (with a short opening grace period). The margin does not intercept clicks. Escape also closes it. Only one panel opens at a time. Audio has a single master slider, mute control, default-device markers and a mixer subpage with individual input/output and per-app session sliders. The mixer starts on the current default output, can switch to all outputs or a specific endpoint, and excludes inactive audio sessions. Where session metering is available, quiet running streams are hidden after a short audio activity grace period. Selecting a non-default endpoint sets all three Windows audio roles using the optional, undocumented PolicyConfig interface. Windows can restrict app-session access; the Windows mixer/settings links remain available. Wi-Fi scans on opening, puts nearby networks first, disconnects the current network on click, and requests a personal-network password through a masked prompt if existing credentials fail. Wi-Fi/location permission is required; enterprise or unsupported authentication uses Windows settings. Bluetooth lists paired devices, connection state and available battery percentages. Click to request a Classic service discovery or LE GATT connection, or send a targeted disconnect request without unpairing. Some devices and profiles still require Windows settings or device-side reconnect; Windows may reconnect a device automatically. Notification access requires explicit Windows permission; the panel reads current toast notifications locally and lets you dismiss individual notifications or clear all. It does not activate other applicationsâ€™ notification buttons or read notification history. All panels have a Windows settings fallback. Click the laptop battery indicator for a live charge gauge, power state, discharge time, battery health and capacity where hardware reports them. In Settings > Appearance, change menu and banner opacity independently, surface color, corner radius, hover dismissal delay, compact battery artwork. Battery symbols and percentage labels remain plain because the supported Dock API does not expose styling of the label background. These are translucent surfaces, not desktop blur; the Dock host controls the remaining icon-to-label spacing.
+Click the Wi-Fi, Bluetooth, bell or speaker icon to open a searchable Graphite panel. Panels stay open when the pointer leaves. Click elsewhere (including the Dock), switch windows or press Escape to dismiss. Scrollable lists reserve a separate track. Motion respects the Windows animation preference. Only one panel opens at a time. Audio has a single master slider, mute control, default-device markers and a mixer subpage with individual input/output and per-app session sliders. The mixer starts on the current default output, can switch to all outputs or a specific endpoint, and excludes inactive audio sessions. Where session metering is available, quiet running streams are hidden after a short audio activity grace period. Selecting a non-default endpoint sets all three Windows audio roles using the optional, undocumented PolicyConfig interface. Windows can restrict app-session access; the Windows mixer/settings links remain available. Wi-Fi scans on opening, puts nearby networks first, disconnects the current network on click, and requests a personal-network password through a masked prompt if existing credentials fail. Wi-Fi/location permission is required; enterprise or unsupported authentication uses Windows settings. Bluetooth lists paired devices, connection state and available battery percentages. Click to request a Classic service discovery or LE GATT connection, or send a targeted disconnect request without unpairing. Some devices and profiles still require Windows settings or device-side reconnect; Windows may reconnect a device automatically. Notification access requires explicit Windows permission; the panel reads current toast notifications locally and lets you dismiss individual notifications or clear all. It does not activate other applications’ notification buttons or read notification history. All panels have a Windows settings fallback. Click the laptop battery indicator for a live charge gauge, power state, discharge time, battery health and capacity where hardware reports them. In Settings > Appearance, change menu and banner opacity independently, surface color, corner radius, banner duration and compact battery artwork. The automatic battery icon fills in proportion to the current charge. The Dock host controls the percentage label background. These are translucent surfaces, not desktop blur; the Dock host controls the remaining icon-to-label spacing.
 
 ### Graphite Notifications
 
@@ -46,7 +46,11 @@ Save changes now applies the current draft without closing the editor. In Settin
 
 The Dock's automatic clock uses the host's readable single-line 24-hour HH:mm text, updated every minute; an empty SDK icon replaces the old transparent clock bitmap. The host may still reserve its fixed icon space. Click it to see local time and saved world clocks. Add cities from the searchable list or Windows time-zone catalog; remove saved clocks with the Remove button. Saved clocks are stored locally in world-clocks.json and follow daylight saving rules.
 
-In the notification panel, turn **Graphite banners** on to opt in to a local mirror of newly delivered Windows notifications. Rounded Graphite cards appear near the top-right of the primary display, close after five seconds unless hovered, and click through to Graphite's notification center. The listener does not replay existing notifications at startup or change native banner settings. Windows banners may also appear until you change their settings; Graphite cannot guarantee that its mirrors follow the native Do Not Disturb banner suppression policy. The preference is local and off by default. Graphite Do Not Disturb is an independent, persistent switch in Settings > Notifications and at the top of the Graphite notification center. Both switches apply immediately (a loaded profile applies when saved). It pauses and dismisses Graphite banners without clearing Windows notifications or changing native Windows DND. Notifications delivered during the quiet period are not replayed after resuming.
+In the notification panel, turn **Graphite banners** on to opt in to a local mirror of newly delivered Windows notifications. Each banner starts a four-second timer (adjustable from 2 to 10 seconds in Dock Appearance). Moving the pointer onto a banner pauses and resets the countdown. Leaving gives it the full interval again. A banner arriving under a stationary pointer keeps counting down.
+
+Click a banner to open Graphite's notification center. Click a message to expand its read-only text, select text and press Ctrl+C. Use the sender row to collapse it or the separate × to dismiss it. Web links open in the browser. **Copy code** appears for likely 4–8 digit verification codes near a matching keyword. Detection happens locally. Only clicking the button puts a code on the clipboard.
+
+The listener does not replay existing notifications at startup or change native banner settings. Windows banners may also appear until you change their settings; Graphite cannot guarantee that its mirrors follow the native Do Not Disturb banner suppression policy. The preference is local and off by default. Graphite Do Not Disturb is an independent, persistent switch in Settings > Notifications and at the top of the Graphite notification center. Both switches apply immediately (a loaded profile applies when saved). It pauses and dismisses Graphite banners without clearing Windows notifications or changing native Windows DND. Notifications delivered during the quiet period are not replayed after resuming.
 
 Banners and notification center rows share app icons. Phone Link messages labelled WhatsApp use the desktop WhatsApp icon or a local green phone symbol when unavailable. Delivery rules still belong to Phone Link. During a timed or indefinite mute, **Unmute** replaces **Until I unmute**. Select **Save changes** to apply sender edits.
 
@@ -56,7 +60,7 @@ Notification banners measure their text, growing for longer messages and removin
 
 ### Search the tray
 
-In **System Info**, add **System tray** and save. Existing tray shortcuts keep the same ID. Click the chevron to open Graphite's searchable list. Type a name or tooltip, use the arrow keys to select, and press Enter or double-click to open. F5 refreshes the list and Esc closes it. Moving the pointer outside also dismisses the flyout.
+In **System Info**, add **System tray** and save. Existing tray shortcuts keep the same ID. Click the chevron to open Graphite's searchable list. Type a name or tooltip, use the arrow keys to select, and press Enter or double-click to open. F5 refreshes the list and Esc closes it. Click outside or switch windows to dismiss the flyout.
 
 The list does not require a visible taskbar. Graphite requests a snapshot of Explorer's active icons through the optional, undocumented ITrayNotify interface. If unavailable, it matches running programs to the current user's saved notification icons. If no processes match, it labels the list as saved icons, which can include inactive apps. Graphite never runs executables from the notification icon cache.
 
@@ -78,7 +82,9 @@ Graphite renders its vector marks, controls and clock to transparent Windows ico
 
 ### Pointer gestures
 
-Click âŒ˜ to open Command Palette through its registered protocol. Hovering for about half a second also requests search. Hovering over the speaker displays a small wheel surface. One notch changes system output by two percentage points.
+The optional AutoHotkey v2 script in scripts/CommandPalette.ahk opens the registered Command Palette URI on a solo Windows-key release. It falls back to Start if the palette process is absent or activation fails. The script sends no Space keystrokes to the active app. Update any separate startup copy and reload the script when upgrading.
+
+Click the Command icon to open or focus the current default browser. The optional Command Palette shortcut opens the palette through its registered protocol and requests search on hover. Hovering over the speaker displays a small wheel surface. One notch changes system output by two percentage points.
 
 The current Dock SDK has no per-button hover or wheel event. Graphite checks the window under the pointer and uses Windows UI Automation only inside the Command Palette process to identify the speaker and Command Palette buttons via their tooltips. The volume surface receives ordinary WPF mouse events while visible. There are no global input hooks. If the host omits accessible tooltip text or the window cannot be identified, these gestures are unavailable. The native click commands still work.
 
@@ -101,17 +107,17 @@ The local development MSIX is unsigned. Use Visual Studio Deploy for development
 
 ### Microsoft Store package
 
-The Store build uses the opt-in `GraphiteStoreBuild` property and `Package.Store.appxmanifest`, containing the reserved Store product identity. Build the unsigned x64 MSIX for Partner Center:
+The Store build uses the opt-in `GraphiteStoreBuild` property and `Package.Store.appxmanifest`, containing the reserved Store product identity. Run the helper from the repository root to build and verify the unsigned x64 MSIX for Partner Center:
 
 ```powershell
-dotnet build GraphiteLauncher/GraphiteLauncher.csproj -c Release -p:Platform=x64 -p:GraphiteStoreBuild=true -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=false -p:AppxBundle=Never -p:UapAppxPackageBuildMode=SideloadOnly
+.\scripts\Build-Store.ps1
 ```
 
-Upload the MSIX from `GraphiteLauncher/AppPackages/Store/` to Partner Center. Microsoft handles Store signing after certification. Keep both manifest versions and extension registrations in sync before future releases. Store and development packages have different identities; back up configuration through profile presets before switching, and avoid running both providers side by side.
+Upload the verified MSIX from `GraphiteLauncher/AppPackages/PartnerCenter/`. The helper checks the embedded name, publisher, publisher display name, version, architecture and signature. Development installers have a separate publisher. Explain runFullTrust in Partner Center for the desktop extension and its native Windows integration. Microsoft handles Store signing after certification. Keep both manifest versions and extension registrations in sync before future releases. Store and development packages have different identities; back up configuration through profile presets before switching, and avoid running both providers side by side.
 
 ## Configuration
 
-The local launchers.json file is also accessible from **Graphite Launcher â†’ Edit launchers**. The editor checks for concurrent changes before replacing the file. The first upgrade from version 1 inserts the Command Palette shortcut and replaces only the original Spotify and ChatGPT placeholders. Version 2 preserves removals. Version 3 adds optional `media` and `systemInfo` arrays. Missing lists use the default controls. An empty list stays empty. Built-in items use kind `control`, an action target such as `media.toggle`, and an empty `iconPath` for automatic artwork. Optional `showLabel` controls the name or live value. Each launcher ID stays the same through renames and reordering.
+The local launchers.json file is also accessible from **Graphite Launcher → Edit launchers**. The editor checks for concurrent changes before replacing the file. The first upgrade from version 1 inserts the Command browser shortcut and replaces only the original Spotify and ChatGPT placeholders. Version 2 preserves removals. Existing stock Command Palette icons migrate to the Command browser without changing their IDs or positions. Version 3 adds optional `media` and `systemInfo` arrays. Missing lists use the default controls. An empty list stays empty. Built-in items use kind `control`, an action target such as `media.toggle`, and an empty `iconPath` for automatic artwork. Optional `showLabel` controls the name or live value. Each launcher ID stays the same through renames and reordering.
 
 Kinds include `appId` (Get-StartApps ID), `path` (absolute .exe or .lnk), `palette` (Command Palette) and `browser` (default browser). Use a bundled `graphite:` icon name, an asset path relative to the package, or an absolute icon path. Path and icon fields allow environment variables.
 
@@ -161,21 +167,21 @@ The Debug executable also accepts `--check-desktop` for non-interactive WPF, ico
 
 ## Project structure
 
-- GraphiteLauncher/ â€” packaged C# extension
-- Models/ â€” configuration and source-generated JSON serialization
-- Services/ â€” app discovery, launch dispatch and configuration persistence
-- Pages/ â€” Command Palette list page
-- Bands/ â€” media, system and pointer handling
-- Editor/ â€” WPF launcher settings and volume surface
-- Artwork/ â€” monochrome vector rendering and brand paths
-- Assets/Graphite/ â€” provided Graphite Monochrome v2 icons and vector sources
+- GraphiteLauncher/ — packaged C# extension
+- Models/ — configuration and source-generated JSON serialization
+- Services/ — app discovery, launch dispatch and configuration persistence
+- Pages/ — Command Palette list page
+- Bands/ — media, system and pointer handling
+- Editor/ — WPF launcher settings and volume surface
+- Artwork/ — monochrome vector rendering and brand paths
+- Assets/Graphite/ — provided Graphite Monochrome v2 icons and vector sources
 
 ## Verification checklist
 
 - Build a signed or development-deployed MSIX, then verify discovery in Command Palette.
 - Pin the Graphite band at the top, compact size, dark acrylic.
-- Verify all four apps, the âŒ˜ click and dwell, speaker panel, right-click mute and wheel, external mute changes, media source changes, clicking Now playing for an open/minimized/tray-only Spotify, and a YouTube video in Edge. Check the media app icon and foreground window.
-- Check hover dismissal, the Graphite Wi-Fi, Bluetooth, audio and notification panels, permissions, endpoint selection, device levels and live digital/world-clock times.
+- Verify all four apps, the Command icon click, speaker panel, right-click mute and wheel, external mute changes, media source changes, clicking Now playing for an open/minimized/tray-only Spotify, and a YouTube video in Edge. Check the media app icon and foreground window.
+- Check outside clicks, Alt+Tab dismissal, active banner hover, selectable messages, copy-code and link actions, the Graphite Wi-Fi, Bluetooth, audio and notification panels, permissions, endpoint selection, device levels and live digital/world-clock times.
 - Add a Win32 .exe launcher and verify launch, custom icon, reorder and remove.
 - Restart PowerToys; verify order/configuration and pinned IDs survive.
 - Edit invalid JSON; verify error and previous configuration preservation.

@@ -18,7 +18,7 @@ internal sealed class ConfigurationStore
             result.Add(LauncherPresets.Unique(LauncherPresets.Create("Graphite Launcher", []), result));
         return result;
     }
-    private static readonly string[] DefaultNames = ["Command Palette", "Windows Terminal", "Spotify", "ChatGPT", "Files"];
+    private static readonly string[] DefaultNames = ["Command browser", "Windows Terminal", "Spotify", "ChatGPT", "Files"];
     internal List<LauncherEntry> Media { get; private set; } = [.. ControlPresets.Media];
     internal List<LauncherEntry> SystemInfo { get; private set; } = [.. ControlPresets.SystemInfo];
     internal bool LiveTrayEnabled { get; private set; }
@@ -59,6 +59,7 @@ internal sealed class ConfigurationStore
             // Repair existing blank targets at startup. Retry on demand with a longer timeout.
 
             var lists = new[] { config.Launchers, config.Media ?? [], config.SystemInfo ?? [] };
+            foreach (var list in lists) changed |= LauncherPresets.UpgradeCommandBrowser(list);
             if (lists.SelectMany(x => x).Any(x =>
                 x.Kind == "appId" && string.IsNullOrWhiteSpace(x.Target)))
             {
@@ -92,7 +93,7 @@ internal sealed class ConfigurationStore
         ValidateList(config.Media ?? [], ControlPresets.Media);
         ValidateList(config.SystemInfo ?? [], ControlPresets.SystemOptions);
         if (config.Appearance is { } a && (a.MenuOpacity is < 65 or > 100 || a.BannerOpacity is < 65 or > 100 ||
-            a.CornerRadius is < 0 or > 24 || a.HoverDelay is < 50 or > 1000 || a.Surface is not ("Graphite" or "Charcoal" or "Slate")))
+            a.CornerRadius is < 0 or > 24 || a.BannerSeconds is < 2 or > 10 || a.Surface is not ("Graphite" or "Charcoal" or "Slate")))
             throw new InvalidDataException("Invalid appearance settings.");
     }
 

@@ -8,7 +8,7 @@ namespace GraphiteLauncher.Services;
 
 internal static partial class LauncherPresets
 {
-    internal static readonly string[] Names = ["Command Palette", "Windows Terminal", "Spotify",
+    internal static readonly string[] Names = ["Command browser", "Command Palette", "Windows Terminal", "Spotify",
         "ChatGPT", "Claude", "Default browser", "Files", "File Explorer", "Graphite Launcher", "Custom shortcut"];
 
     internal static LauncherEntry Create(string preset, IReadOnlyList<RegisteredApp> apps)
@@ -18,7 +18,8 @@ internal static partial class LauncherPresets
         return preset switch
         {
             "Graphite Launcher" => new("graphite-editor", preset, "editor", "configure", "Assets/Graphite/Graphite.ico", false),
-            "Command Palette" => new("palette", preset, "palette", "x-cmdpal://", "graphite:command"),
+            "Command browser" => new("palette", "Browser", "browser", "https", "graphite:command", false),
+            "Command Palette" => new("command-palette", preset, "palette", "x-cmdpal://", "graphite:command"),
             "Windows Terminal" => App("terminal", "Assets/Graphite/Terminal.ico", "Terminal"),
             "Spotify" => App("spotify", "graphite:spotify"),
             "ChatGPT" => App("chatgpt", "graphite:openai"),
@@ -34,7 +35,26 @@ internal static partial class LauncherPresets
         entries.Any(x => string.Equals(x.Id, entry.Id, StringComparison.OrdinalIgnoreCase))
         ? entry with { Id = entry.Id + "-" + Guid.NewGuid().ToString("N") } : entry;
 
-    // Upgrade only the stock artwork. Once saved as v2, removing the palette is permanent.
+    // Convert the original stock Command shortcut while keeping its dock identity.
+    internal static bool UpgradeCommandBrowser(List<LauncherEntry> entries)
+    {
+        bool changed = false;
+        for (int i = 0; i < entries.Count; i++)
+        {
+            var entry = entries[i];
+            if (entry.Id != "palette" || entry.Kind != "palette" ||
+                entry.Target != "x-cmdpal://" || entry.IconPath != "graphite:command") continue;
+            entries[i] = entry with
+            {
+                Name = entry.Name == "Command Palette" ? "Browser" : entry.Name,
+                Kind = "browser", Target = "https", ShowLabel = entry.ShowLabel ?? false,
+            };
+            changed = true;
+        }
+        return changed;
+    }
+
+    // Upgrade stock artwork. Once saved as v2, removing the default shortcut is permanent.
     internal static LauncherConfiguration Upgrade(LauncherConfiguration old)
     {
         var entries = old.Launchers.Select(item => (item.Id, item.IconPath.Replace('\\', '/')) switch
@@ -43,8 +63,9 @@ internal static partial class LauncherPresets
             ("chatgpt", "Assets/Graphite/Chat.ico") => item with { IconPath = "graphite:openai" },
             _ => item,
         }).ToList();
-        if (!entries.Any(x => x.Kind == "palette"))
-            entries.Insert(0, Unique(Create("Command Palette", []), entries));
+        UpgradeCommandBrowser(entries);
+        if (!entries.Any(x => x.Kind == "palette" || (x.Id == "palette" && x.Kind == "browser")))
+            entries.Insert(0, Unique(Create("Command browser", []), entries));
         return new(2, entries);
     }
 
