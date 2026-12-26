@@ -416,6 +416,35 @@ internal static class DesktopChecks
             var card = save.SenderCard("test.sender", "Test sender");
             var body = (System.Windows.Controls.StackPanel)card.Child;
             var options = (System.Windows.Controls.StackPanel)body.Children[1];
+            var actions = (System.Windows.Controls.WrapPanel)options.Children[3];
+            var toggle = (System.Windows.Controls.Button)actions.Children[3];
+            if (actions.Children.Count != 4 || (string)toggle.Content != "Until I unmute") throw new InvalidDataException("Mute toggle");
+            foreach (int choice in new[] { 0, 1, 2, 3 })
+            {
+                actions.Children[choice].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                if ((string)toggle.Content != "Unmute") throw new InvalidDataException("Missing unmute action");
+                toggle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                if ((string)toggle.Content != "Until I unmute") throw new InvalidDataException("Unmute failed");
+            }
+            var phoneLink = new RegisteredApp("Phone Link", "Microsoft.YourPhone_8wekyb3d8bbwe!App");
+            if (!NotificationArtwork.IsForwardedWhatsApp(phoneLink, " WhatsApp ") ||
+                !NotificationArtwork.IsForwardedWhatsApp(phoneLink, "WhatsApp: message") ||
+                NotificationArtwork.IsForwardedWhatsApp(phoneLink, "Other") ||
+                NotificationArtwork.IsForwardedWhatsApp(new("Other", "other!App"), "WhatsApp"))
+                throw new InvalidDataException("Forwarded notification artwork");
+            save.StartBreak.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            if (save.TimeLeft.Text != "05:00" || !save.PauseTimer.IsEnabled) throw new InvalidDataException("Start break");
+            save.PauseTimer.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            if ((string)save.PauseTimer.Content != "Resume") throw new InvalidDataException("Timer pause");
+            save.PauseTimer.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            save.ResetSession.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            if (save.TimeLeft.Text != "25:00" || save.PauseTimer.IsEnabled) throw new InvalidDataException("Timer reset");
+            save.QuickNote.Text = "Local scratchpad";
+            save.SaveNoteButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            string note = Path.Combine(folder.FullName, "quick-note.txt");
+            if (File.ReadAllText(note) != save.QuickNote.Text) throw new InvalidDataException("Quick note");
+            File.Delete(note);
+            Console.WriteLine("PASS: Mute toggle, Phone Link artwork routing and local note save.");
             var bannerCheck = (System.Windows.Controls.CheckBox)options.Children[0];
             bannerCheck.IsChecked = false;
             bannerCheck.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.CheckBox.ClickEvent));

@@ -125,8 +125,8 @@ internal sealed partial class QuickPanelWindow : Window
             if (row.Volume is not null && _bars.TryGetValue(row.Key, out var bar)) bar.Update(row.Volume);
     }
 
-    private static (string, string, string, string, bool, string, bool, bool, PanelKind?, string?, BatterySnapshot?) Signature(PanelRow row) =>
-        (row.Section, row.Title, row.Detail, row.Glyph, row.Action is not null, row.Key, row.Volume is not null, row.Default, row.Navigate, row.ActionLabel, row.Battery);
+    private static (string, string, string, string, bool, string, bool, bool, PanelKind?, string?, BatterySnapshot?, ImageSource?) Signature(PanelRow row) =>
+        (row.Section, row.Title, row.Detail, row.Glyph, row.Action is not null, row.Key, row.Volume is not null, row.Default, row.Navigate, row.ActionLabel, row.Battery, row.Artwork);
     private void SearchChanged(object sender, TextChangedEventArgs e)
     {
         if (Hint is null || Rows is null) return;
@@ -166,7 +166,7 @@ internal sealed partial class QuickPanelWindow : Window
             if (row.Detail.Length > 0) lines.Children.Add(new TextBlock { Text = row.Detail, FontSize = 12,
                 TextWrapping = TextWrapping.Wrap, Foreground = Brushes.LightGray, Margin = new Thickness(0, 3, 0, 0) });
             var body = new DockPanel();
-            var icon = new Image { Source = GraphiteIcons.Image(row.Glyph), Width = 21, Height = 21,
+            var icon = new Image { Source = row.Artwork ?? GraphiteIcons.Image(row.Glyph), Width = 21, Height = 21,
                 Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(icon, Dock.Left);
             body.Children.Add(icon);

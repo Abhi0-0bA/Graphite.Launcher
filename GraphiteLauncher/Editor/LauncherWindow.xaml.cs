@@ -89,13 +89,19 @@ internal sealed partial class LauncherWindow : Window
         LoadAppearance(store.Appearance);
         BannerSwitch.IsChecked = File.Exists(Path.Combine(Path.GetDirectoryName(store.FilePath)!, "notification-banners.enabled"));
         RefreshQuietMode();
-        _quietRefresh.Tick += (_, _) => RefreshQuietMode();
+        _quietRefresh.Tick += (_, _) =>
+        {
+            RefreshQuietMode();
+            RefreshExpiredMutes();
+            UpdateTimer();
+        };
         Loaded += (_, _) => _quietRefresh.Start();
         Closed += (_, _) => _quietRefresh.Stop();
         Catalog.ItemsSource = new[] { new RegisteredApp("Finding installed apps…", "") };
         MainTab.IsChecked = true;
         Status.Text = "Finding installed apps…";
         Loaded += LoadCatalog;
+        LoadNote();
     }
 
     private async void LoadCatalog(object sender, RoutedEventArgs e)

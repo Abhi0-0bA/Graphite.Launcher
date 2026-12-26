@@ -184,6 +184,33 @@
         <ScrollViewer Grid.Column="1" x:Name="SettingsPanel" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
             <StackPanel>
                 <StackPanel x:Name="GeneralPage">
+                <TextBlock Text="Productivity" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                <Border Background="#292A2D" CornerRadius="12" Padding="20,16" Margin="0,0,0,12">
+                    <StackPanel>
+                        <DockPanel>
+                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource FeatureSwitch}" IsChecked="{Binding Topmost, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}" AutomationProperties.Name="Keep editor on top"/>
+                            <TextBlock Text="Keep this window on top" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <Separator Margin="0,14"/>
+                        <TextBlock Text="Focus timer" FontWeight="SemiBold"/>
+                        <WrapPanel Margin="0,8,0,0">
+                            <TextBlock x:Name="TimeLeft" Text="25:00" FontSize="22" FontWeight="SemiBold" MinWidth="82" VerticalAlignment="Center"/>
+                            <Button Content="Focus 25 min" Tag="25" Click="StartTimer" Margin="0,0,6,4"/>
+                            <Button x:Name="StartBreak" Content="Break 5 min" Tag="5" Click="StartTimer" Margin="0,0,6,4"/>
+                            <Button x:Name="PauseTimer" Content="Pause" Click="ToggleTimer" IsEnabled="False" Margin="0,0,6,4"/>
+                            <Button x:Name="ResetSession" Content="Reset" Click="ResetTimer" Margin="0,0,0,4"/>
+                        </WrapPanel>
+                        <TextBlock Text="Runs while this window is open, including when minimized." Foreground="#B7B8C0" FontSize="12" TextWrapping="Wrap"/>
+                        <Separator Margin="0,14"/>
+                        <DockPanel Margin="0,0,0,8">
+                            <Button x:Name="SaveNoteButton" DockPanel.Dock="Right" Content="Save note" Click="SaveNote"/>
+                            <TextBlock Text="Quick note" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="NoteState" Margin="12,0" Foreground="#B7B8C0" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                        </DockPanel>
+                        <TextBox x:Name="QuickNote" AutomationProperties.Name="Quick note" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="76" MaxHeight="150" VerticalScrollBarVisibility="Auto" Padding="8" MaxLength="20000"/>
+                        <TextBlock Text="Saved locally, separate from settings and presets." Foreground="#B7B8C0" FontSize="12" Margin="0,6,0,0"/>
+                    </StackPanel>
+                </Border>
                 <TextBlock Text="Profile presets" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,10"/>
                 <Border Background="#292A2D" CornerRadius="12" Padding="20,16" Margin="0,0,0,12">
                     <StackPanel>

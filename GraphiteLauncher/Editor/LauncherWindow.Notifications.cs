@@ -15,6 +15,13 @@ internal sealed partial class LauncherWindow
 {
     private Dictionary<string, SenderRule> _rules = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (string Name, long Time)> _recent = new(StringComparer.OrdinalIgnoreCase);
+    private long _nextMuteExpiry = long.MaxValue;
+    private void RefreshExpiredMutes()
+    {
+        if (NotificationsPage.IsVisible && DateTimeOffset.UtcNow.UtcTicks >= _nextMuteExpiry)
+            RenderSenders();
+    }
+
     private int _limit = 30;
     private string? _expanded;
 
@@ -75,6 +82,7 @@ internal sealed partial class LauncherWindow
         var senders = catalog.Where(x => x.Value.Name.Contains(SenderSearch.Text.Trim(), StringComparison.CurrentCultureIgnoreCase))
             .OrderByDescending(x => SenderSort.SelectedIndex == 0 ? x.Value.Time : 0)
             .ThenBy(x => x.Value.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        _nextMuteExpiry = long.MaxValue;
         SenderRows.Children.Clear();
         SenderHint.Text = senders.Length == 0 ? "No matching apps" : "Search by name. Select an app to change delivery or mute its banners.";
         foreach (var entry in senders.Take(_limit))
@@ -106,9 +114,13 @@ internal sealed partial class LauncherWindow
         details.Children.Add(new TextBlock { Text = "Mute banners", Margin = new Thickness(0,8,0,0), Foreground = Brushes.LightGray });
         details.Children.Add(actions);
         content.Children.Add(details);
+        var toggle = new Button { Margin = new Thickness(0,0,6,5), Padding = new Thickness(10,4,10,4) };
+        bool Muted() => rule.MutedUntil > DateTimeOffset.UtcNow.UtcTicks;
         void Update()
         {
             details.IsEnabled = rule.Enabled;
+            toggle.Content = Muted() ? "Unmute" : "Until I unmute";
+            if (Muted()) _nextMuteExpiry = Math.Min(_nextMuteExpiry, rule.MutedUntil);
             var mute = rule.MutedUntil == long.MaxValue ? "Muted until unmuted" :
                 rule.MutedUntil > DateTimeOffset.UtcNow.UtcTicks ? "Muted until " + new DateTimeOffset(rule.MutedUntil, TimeSpan.Zero).LocalDateTime.ToString("g", System.Globalization.CultureInfo.CurrentCulture) : "";
             var destinations = rule.Banner ? (rule.Center ? "Banners and center" : "Banners only") : rule.Center ? "Center only" : "No delivery";
@@ -124,12 +136,14 @@ internal sealed partial class LauncherWindow
         enabled.Click += (_, _) => SaveRule(rule with { Enabled = enabled.IsChecked == true });
         banner.Click += (_, _) => SaveRule(rule with { Banner = banner.IsChecked == true });
         center.Click += (_, _) => SaveRule(rule with { Center = center.IsChecked == true });
-        foreach (var (label, minutes) in new[] { ("15 min",15), ("30 min",30), ("1 hour",60), ("Until I unmute",-1), ("Unmute",0) })
+        foreach (var (label, minutes) in new[] { ("15 min",15), ("30 min",30), ("1 hour",60) })
         {
             var button = new Button { Content = label, Margin = new Thickness(0,0,6,5), Padding = new Thickness(10,4,10,4) };
             button.Click += (_, _) => SaveRule(rule with { MutedUntil = SenderRule.Deadline(minutes, DateTimeOffset.UtcNow) });
             actions.Children.Add(button);
         }
+        toggle.Click += (_, _) => SaveRule(rule with { MutedUntil = SenderRule.Deadline(Muted() ? 0 : -1, DateTimeOffset.UtcNow) });
+        actions.Children.Add(toggle);
         open.Click += (_, _) =>
         {
             bool expand = details.Visibility != Visibility.Visible;
