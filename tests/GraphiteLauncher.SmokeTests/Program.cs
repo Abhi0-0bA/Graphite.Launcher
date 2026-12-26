@@ -151,10 +151,17 @@ try
     store.Save(migrated);
     Check(store.Load().SequenceEqual(migrated.Launchers), "Ordering and palette removal survive reload");
     Check(store.Media.Count == 5 && store.SystemInfo.Count == 6, "Existing profiles receive default controls");
-    var v3 = new LauncherConfiguration(3, migrated.Launchers, [], [ControlPresets.SystemInfo[3] with { ShowLabel = false }]);
+    Check(!store.LiveTrayEnabled && !store.HideTaskbar, "Existing profiles leave experimental and hiding features off");
+    var v3 = new LauncherConfiguration(3, migrated.Launchers, [], [ControlPresets.SystemInfo[3] with { ShowLabel = false }], true, true);
     store.Save(v3, File.ReadAllText(path));
     Check(store.Load().SequenceEqual(migrated.Launchers) && store.Media.Count == 0 &&
         store.SystemInfo.Single().ShowLabel == false, "Empty bands and hidden labels survive saving");
+    Check(store.LiveTrayEnabled && store.HideTaskbar, "Feature preferences survive saving and reload");
+    var appearance = new AppearanceSettings(85, 78, 18, 180, "Slate", false);
+    v3 = v3 with { Appearance = appearance };
+    store.Save(v3, File.ReadAllText(path));
+    store.Load();
+    Check(store.Appearance == appearance, "Appearance preferences survive saving and reload");
     var snapshot = File.ReadAllText(path);
     foreach (var invalid in new[] { v3 with { Media = [ControlPresets.SystemInfo[0]] },
         v3 with { Media = [ControlPresets.Media[0], ControlPresets.Media[0] with { Id = "repeat" }] } })

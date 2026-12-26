@@ -7,7 +7,22 @@ internal sealed record LauncherEntry(
     string Id, string Name, string Kind, string Target, string IconPath, bool? ShowLabel = null);
 
 internal sealed record LauncherConfiguration(int Version, List<LauncherEntry> Launchers,
-    List<LauncherEntry>? Media = null, List<LauncherEntry>? SystemInfo = null);
+    List<LauncherEntry>? Media = null, List<LauncherEntry>? SystemInfo = null,
+    bool LiveTrayEnabled = false, bool HideTaskbar = false, AppearanceSettings? Appearance = null, Dictionary<string, SenderRule>? Senders = null, bool EditorShortcutConfigured = false);
+
+internal sealed record SenderRule(string Name, bool Enabled = true, bool Banner = true, bool Center = true, long MutedUntil = 0)
+{
+    internal bool CanBanner(long created) => Enabled && Banner && created > MutedUntil;
+    internal bool InCenter => Enabled && Center;
+    internal static long Deadline(int minutes, System.DateTimeOffset now) => minutes switch
+    {
+        -1 => long.MaxValue, 0 => now.UtcTicks, 15 or 30 or 60 => now.AddMinutes(minutes).UtcTicks,
+        _ => throw new System.ArgumentOutOfRangeException(nameof(minutes))
+    };
+}
+
+internal sealed record AppearanceSettings(int MenuOpacity = 92, int BannerOpacity = 88, int CornerRadius = 14,
+    int HoverDelay = 120, string Surface = "Graphite", bool CompactBatteries = true);
 
 // Control targets are stable command suffixes. Empty artwork follows the current state.
 internal static class ControlPresets
@@ -36,9 +51,10 @@ internal static class ControlPresets
         });
 
     internal static bool ShowsLabel(LauncherEntry entry) =>
+        entry.Kind == "control" && entry.Target == "system.clock" && entry.IconPath.Length == 0 ? true :
         entry.ShowLabel ?? (entry.Kind == "control" ? HasValue(entry.Target) : entry.Kind != "palette");
 
-    internal static bool HasValue(string target) => target is "media.track" or "system.devices" or "system.battery";
+    internal static bool HasValue(string target) => target is "media.track" or "system.devices" or "system.battery" or "system.clock";
 }
 
 [JsonSourceGenerationOptions(WriteIndented = true,

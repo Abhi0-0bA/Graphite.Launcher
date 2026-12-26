@@ -9,9 +9,21 @@ namespace GraphiteLauncher.Services;
 
 internal sealed class ConfigurationStore
 {
+    internal Dictionary<string, SenderRule> Senders { get; private set; } = new(StringComparer.OrdinalIgnoreCase);
+    internal bool EditorShortcutConfigured { get; private set; }
+    internal List<LauncherEntry> MainWithEditor(IReadOnlyList<LauncherEntry> apps)
+    {
+        var result = apps.ToList();
+        if (!EditorShortcutConfigured && !result.Any(x => x.Kind == "editor"))
+            result.Add(LauncherPresets.Unique(LauncherPresets.Create("Graphite Launcher", []), result));
+        return result;
+    }
     private static readonly string[] DefaultNames = ["Command Palette", "Windows Terminal", "Spotify", "ChatGPT", "Files"];
     internal List<LauncherEntry> Media { get; private set; } = [.. ControlPresets.Media];
     internal List<LauncherEntry> SystemInfo { get; private set; } = [.. ControlPresets.SystemInfo];
+    internal bool LiveTrayEnabled { get; private set; }
+    internal bool HideTaskbar { get; private set; }
+    internal AppearanceSettings Appearance { get; private set; } = new();
     public string FilePath { get; }
     public string? Error { get; private set; }
 
@@ -30,6 +42,8 @@ internal sealed class ConfigurationStore
                 Save(defaults);
                 Media = [.. ControlPresets.Media];
                 SystemInfo = [.. ControlPresets.SystemInfo];
+                LiveTrayEnabled = HideTaskbar = false;
+                Appearance = new();
                 return defaults.Launchers;
             }
 
@@ -54,6 +68,11 @@ internal sealed class ConfigurationStore
             if (changed) Save(config, original);
             Media = config.Media ?? [.. ControlPresets.Media];
             SystemInfo = config.SystemInfo ?? [.. ControlPresets.SystemInfo];
+            LiveTrayEnabled = config.LiveTrayEnabled;
+            HideTaskbar = config.HideTaskbar;
+            Appearance = config.Appearance ?? new();
+            Senders = new(config.Senders ?? [], StringComparer.OrdinalIgnoreCase);
+            EditorShortcutConfigured = config.EditorShortcutConfigured;
             return config.Launchers;
         }
         catch (Exception ex)
@@ -63,11 +82,18 @@ internal sealed class ConfigurationStore
         }
     }
 
-    private static void Validate(LauncherConfiguration config)
+    internal static void Validate(LauncherConfiguration config)
     {
+        if (config.Version is not (1 or 2 or 3) || config.Launchers is null) throw new InvalidDataException("Invalid profile version or launchers.");
+        if (config.Senders?.Any(x => string.IsNullOrWhiteSpace(x.Key) || x.Value is null || string.IsNullOrWhiteSpace(x.Value.Name) || x.Value.MutedUntil < 0 ||
+                (x.Value.MutedUntil > DateTimeOffset.MaxValue.UtcTicks && x.Value.MutedUntil != long.MaxValue)) == true)
+            throw new InvalidDataException("Invalid notification sender.");
         ValidateList(config.Launchers, []);
         ValidateList(config.Media ?? [], ControlPresets.Media);
         ValidateList(config.SystemInfo ?? [], ControlPresets.SystemOptions);
+        if (config.Appearance is { } a && (a.MenuOpacity is < 65 or > 100 || a.BannerOpacity is < 65 or > 100 ||
+            a.CornerRadius is < 0 or > 24 || a.HoverDelay is < 50 or > 1000 || a.Surface is not ("Graphite" or "Charcoal" or "Slate")))
+            throw new InvalidDataException("Invalid appearance settings.");
     }
 
     private static void ValidateList(List<LauncherEntry> entries, LauncherEntry[] controls)
@@ -82,7 +108,7 @@ internal sealed class ConfigurationStore
                 item.Target is null || item.IconPath is null ||
                 (item.Kind == "control"
                     ? !controls.Any(c => c.Target == item.Target) || !targets.Add(item.Target)
-                    : item.Kind is not ("appId" or "path" or "palette" or "browser")))
+                    : item.Kind is not ("appId" or "path" or "palette" or "browser" or "editor")))
                 throw new InvalidDataException("Each launcher needs a unique ID, name, kind, target and iconPath.");
         }
     }

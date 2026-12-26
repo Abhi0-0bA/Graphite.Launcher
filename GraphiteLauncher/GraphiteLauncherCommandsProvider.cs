@@ -39,6 +39,7 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
         _configure = new ListItem(configure) { Title = configure.Name, Subtitle = "Edit Main Applications, Media Controls and System Info" };
         _commands = [new CommandItem(_page) { Title = DisplayName }, _configure];
         Reload();
+        _ = Desktop.Dispatcher.InvokeAsync(NotificationBanners.Start);
         _interaction = new DockInteraction(_media);
         _reloadTimer = new Timer(_ => Reload());
         var folder = Path.GetDirectoryName(_store.FilePath)!;
@@ -77,10 +78,12 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
         var entries = _store.Load(resolveMissingTargets);
         if (_store.Error is null)
         {
-            _launchers = entries.Select(entry => BandLayout.App(entry, _store, "app")).ToArray();
+            NotificationSenders.Apply(_store.Senders);
+            _launchers = _store.MainWithEditor(entries).Select(entry => BandLayout.App(entry, _store, "app")).ToArray();
             _media.Configure(_store);
             _system.Configure(_store);
             _band.Items = _launchers;
+            _ = Desktop.Dispatcher.InvokeAsync(NotificationBanners.Sync);
         }
 
         var edit = new EditConfigurationCommand(_store.FilePath);
@@ -104,6 +107,7 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
         _interaction.Dispose();
         _media.Dispose();
         _system.Dispose();
+        _ = Desktop.Dispatcher.InvokeAsync(NotificationBanners.Stop);
         base.Dispose();
         GC.SuppressFinalize(this);
     }

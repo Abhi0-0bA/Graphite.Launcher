@@ -1,4 +1,5 @@
 using System;
+using System.Collections.ObjectModel;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
@@ -6,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 using GraphiteLauncher.Bands;
 using GraphiteLauncher.Services;
@@ -16,18 +18,27 @@ namespace GraphiteLauncher.Editor;
 internal sealed partial class TrayWindow : Window
 {
     private static TrayWindow? _active;
+    private static ManagedTraySession? _persistentLive;
     private TrayEntry[] _entries = [];
+    private readonly ObservableCollection<TrayEntry> _visible = [];
     private bool _busy;
+    private readonly FlyoutHover _hover;
     private int _generation;
     private ManagedTraySession? _live;
+    private readonly bool _autoStart;
+    private readonly Func<bool> _toggleTaskbar;
     private readonly DispatcherTimer _liveRefresh = new() { Interval = TimeSpan.FromSeconds(1) };
 
-    internal TrayWindow()
+    internal TrayWindow(bool autoStart = false, Func<bool>? toggleTaskbar = null)
     {
+        _autoStart = autoStart;
+        _toggleTaskbar = toggleTaskbar ?? TrayMenu.ToggleTaskbar;
         InitializeComponent();
+        FlyoutAppearance.Style((Border)Content);
+        Rows.ItemsSource = _visible;
         PreviewKeyDown += OnKey;
         ContentRendered += FirstRender;
-        Deactivated += (_, _) => { if (!_busy && _live is null && IsVisible) Close(); };
+        _hover = new FlyoutHover(this, () => _busy);
         _liveRefresh.Tick += (_, _) => RefreshLive();
         Closed += (_, _) => { _generation++; StopLive(); if (_active == this) _active = null; };
     }
@@ -37,15 +48,17 @@ internal sealed partial class TrayWindow : Window
         ContentRendered -= FirstRender;
         Activate();
         Search.Focus();
-        Refresh(this, new RoutedEventArgs());
+        if (_autoStart) StartLive();
+        else Refresh(this, new RoutedEventArgs());
     }
 
-    internal static void Open()
+    internal static void Open(bool autoStart, Func<bool> toggleTaskbar)
     {
         if (_active != null) { if (!_active._busy) _active.Close(); return; }
-        var window = new TrayWindow();
+        var window = new TrayWindow(autoStart, toggleTaskbar);
         _active = window;
-        window.Position();
+        QuickPanelWindow.CloseActive();
+        FlyoutHover.Position(window);
         window.Show();
     }
 
@@ -55,34 +68,19 @@ internal sealed partial class TrayWindow : Window
             Desktop.Dispatcher.Invoke(() => _active?.Close());
     }
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct PointPx { internal int X, Y; }
-    [StructLayout(LayoutKind.Sequential)]
-    private struct Bounds { internal int Left, Top, Right, Bottom; }
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MonitorInfo { internal int Size; internal Bounds Screen, Work; internal uint Flags; }
-    [LibraryImport("user32")] private static partial int GetCursorPos(out PointPx point);
-    [LibraryImport("user32")] private static partial nint MonitorFromPoint(PointPx point, uint flags);
-    [LibraryImport("user32", EntryPoint = "GetMonitorInfoW")] private static partial int GetMonitorInfo(nint monitor, ref MonitorInfo info);
-    [LibraryImport("user32")] private static partial int SetWindowPos(nint hwnd, nint after, int x, int y, int width, int height, uint flags);
-    [LibraryImport("shcore")] private static partial int GetDpiForMonitor(nint monitor, int type, out uint x, out uint y);
-
-    private void Position()
+    // Called on the shared UI dispatcher on preference disable or provider exit.
+    internal static void StopPersistent()
     {
-        GetCursorPos(out var cursor);
-        var monitor = MonitorFromPoint(cursor, 2);
-        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
-        if (GetMonitorInfo(monitor, ref info) == 0) { WindowStartupLocation = WindowStartupLocation.CenterScreen; return; }
-        double scale = GetDpiForMonitor(monitor, 0, out var dpi, out _) == 0 ? dpi / 96d : 1;
-        var r = info.Work;
-        int gap = (int)(10 * scale);
-        Width = Math.Min(Width, (r.Right - r.Left - 2 * gap) / scale);
-        Height = Math.Min(Height, (r.Bottom - r.Top - 2 * gap) / scale);
-        int w = (int)(Width * scale), h = (int)(Height * scale);
-        int x = Math.Clamp(cursor.X - w / 2, r.Left + gap, r.Right - w - gap);
-        int y = cursor.Y + h + 2 * gap < r.Bottom ? cursor.Y + gap : cursor.Y - h - gap;
-        y = Math.Clamp(y, r.Top + gap, r.Bottom - h - gap);
-        _ = SetWindowPos(new WindowInteropHelper(this).EnsureHandle(), -1, x, y, w, h, 0x10);
+        if (_persistentLive is null) return;
+        if (_active is { } window && ReferenceEquals(window._live, _persistentLive))
+        {
+            window.StopLive(disposePersistent: true);
+            window.Refresh(window, new RoutedEventArgs());
+            return;
+        }
+        var session = _persistentLive;
+        _persistentLive = null;
+        try { session.Dispose(); } catch (Exception) { }
     }
 
     private async void Refresh(object sender, RoutedEventArgs e)
@@ -114,14 +112,19 @@ internal sealed partial class TrayWindow : Window
     {
         if (_live is not null)
         {
-            StopLive();
+            StopLive(disposePersistent: true);
             Refresh(sender, e);
             return;
         }
+        StartLive();
+    }
+
+    private void StartLive()
+    {
         _generation++;
         try
         {
-            _live = new ManagedTraySession();
+            _live = _autoStart ? (_persistentLive ??= new ManagedTraySession()) : new ManagedTraySession();
             LiveAction.Content = "Stop live tray";
             OriginalColors.IsEnabled = true;
             _liveRefresh.Start();
@@ -129,18 +132,25 @@ internal sealed partial class TrayWindow : Window
         }
         catch (Exception ex)
         {
-            StopLive();
+            StopLive(disposePersistent: true);
             Display([]);
             Status.Text = "ManagedShell unavailable: " + ex.Message;
         }
     }
 
-    private void StopLive()
+    private void StopLive(bool disposePersistent = false)
     {
         _liveRefresh.Stop();
         var session = _live;
         _live = null;
-        try { session?.Dispose(); }
+        try
+        {
+            if (session is not null && ReferenceEquals(session, _persistentLive))
+            {
+                if (disposePersistent) { _persistentLive = null; session.Dispose(); }
+            }
+            else session?.Dispose();
+        }
         catch (Exception) { /* Closing should not leave the Graphite window open. */ }
         LiveAction.Content = "Start experimental live tray";
         OriginalColors.IsEnabled = false;
@@ -156,11 +166,11 @@ internal sealed partial class TrayWindow : Window
             var entries = _live.Read(OriginalColors.IsChecked == true);
             if (!_entries.SequenceEqual(entries)) Display(entries);
             Status.Text = entries.Length == 0 ? "Waiting for apps to register their tray icons…" :
-                "Experimental live tray · Right-click for app menu · Esc to stop";
+                "Experimental live tray · Right-click for app menu · Esc to close";
         }
         catch (Exception ex)
         {
-            StopLive();
+            StopLive(disposePersistent: true);
             Display([]);
             Status.Text = "Live tray stopped: " + ex.Message;
         }
@@ -169,20 +179,56 @@ internal sealed partial class TrayWindow : Window
     internal void Display(TrayEntry[] entries)
     {
         _entries = entries;
-        Filter(this, new RoutedEventArgs());
+        UpdateRows(preserveViewport: true);
     }
 
-    private void Filter(object sender, RoutedEventArgs e)
+    private void Filter(object sender, RoutedEventArgs e) => UpdateRows(preserveViewport: false);
+
+    internal ScrollViewer? Viewport => FindViewport(Rows);
+
+    private static ScrollViewer? FindViewport(DependencyObject parent)
+    {
+        if (parent is ScrollViewer viewer) return viewer;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+            if (FindViewport(VisualTreeHelper.GetChild(parent, i)) is { } child) return child;
+        return null;
+    }
+
+    private void UpdateRows(bool preserveViewport)
     {
         var selected = Rows.SelectedItem as TrayEntry;
         var query = Search.Text.Trim();
         Hint.Visibility = Search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         var items = _entries.Where(x => x.Matches(query)).ToArray();
-        Rows.ItemsSource = items;
-        var previous = selected is null ? -1 : Array.FindIndex(items, x => selected.LiveId is not null
-            ? x.LiveId == selected.LiveId : x == selected);
-        Rows.SelectedIndex = items.Length == 0 ? -1 : Math.Max(previous, 0);
-        if (items.Length > 0) Rows.ScrollIntoView(Rows.SelectedItem);
+        if (!_visible.SequenceEqual(items))
+        {
+            var viewer = preserveViewport ? Viewport : null;
+            double offset = viewer?.VerticalOffset ?? 0;
+            // Keep the collection and existing row containers alive across tray updates.
+            for (int i = 0; i < items.Length; i++)
+            {
+                var item = items[i];
+                int existing = i;
+                while (existing < _visible.Count && !_visible[existing].SameIcon(item)) existing++;
+                if (existing == _visible.Count) _visible.Insert(i, item);
+                else
+                {
+                    if (existing != i) _visible.Move(existing, i);
+                    if (_visible[i] != item) _visible[i] = item;
+                }
+            }
+            while (_visible.Count > items.Length) _visible.RemoveAt(_visible.Count - 1);
+            var previous = selected is null ? -1 : Array.FindIndex(items, selected.SameIcon);
+            int index = items.Length == 0 ? -1 : Math.Max(previous, 0);
+            if (Rows.SelectedIndex != index) Rows.SelectedIndex = index;
+            if (viewer is not null)
+            {
+                Rows.UpdateLayout();
+                viewer.ScrollToVerticalOffset(offset);
+                Rows.UpdateLayout();
+            }
+            else if (!preserveViewport && items.Length > 0) Rows.ScrollIntoView(Rows.SelectedItem);
+        }
         Empty.Visibility = items.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         Empty.Text = query.Length == 0 ? "No tray icons found. Check that Explorer is running and press F5." : "No matching icons";
         MenuAction.IsEnabled = items.Length != 0 && _live is not null;
@@ -225,8 +271,8 @@ internal sealed partial class TrayWindow : Window
     private void Launch(object sender, RoutedEventArgs e) => Run(false);
     private void Context(object sender, RoutedEventArgs e) => Run(true);
     private void Toggle(object sender, RoutedEventArgs e) =>
-        Status.Text = TrayMenu.ToggleTaskbar() ? "Taskbar toggled. A pause lasts five minutes." :
-        "Start the updated TaskbarHider to use the pause button.";
+        Status.Text = _toggleTaskbar() ? "Taskbar toggled. A pause lasts five minutes." :
+        "Enable Taskbar hider in Graphite Settings to use the pause button.";
 
     private async void Run(bool menu)
     {
@@ -235,6 +281,7 @@ internal sealed partial class TrayWindow : Window
         {
             try
             {
+                if (menu) _hover.Grace(2500);
                 if (!_live.Invoke(entry, menu)) Status.Text = "Icon no longer available. Refresh with F5.";
             }
             catch (Exception ex) { Status.Text = "Icon action failed: " + ex.Message; }
@@ -255,3 +302,4 @@ internal sealed partial class TrayWindow : Window
         Search.Focus();
     }
 }
+

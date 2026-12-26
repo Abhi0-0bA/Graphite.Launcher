@@ -21,11 +21,13 @@ internal sealed partial class DockListItem(ICommand command) : ListItem(command)
 internal sealed partial class BandCommand : InvokableCommand
 {
     private readonly Action _invoke;
+    internal string Glyph { get; }
     internal Func<string>? Message { get; set; }
     internal BandCommand(string id, string name, string glyph, Action invoke)
     {
         Id = "org.graphite.launcher." + id;
         Name = name;
+        Glyph = glyph;
         Icon = GraphiteIcons.For("graphite:" + glyph);
         _invoke = invoke;
     }

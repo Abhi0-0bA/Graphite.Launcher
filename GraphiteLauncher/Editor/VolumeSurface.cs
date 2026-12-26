@@ -38,9 +38,9 @@ internal sealed partial class VolumeSurface : Window
         Content = new Border { CornerRadius = new CornerRadius(5), Child = _icon,
             Background = new SolidColorBrush(Color.FromRgb(48, 49, 52)) };
         MouseWheel += Scroll;
-        MouseLeftButtonUp += async (_, _) => await ChangeAsync(true, 0);
+        MouseLeftButtonUp += (_, _) => { Hide(); QuickPanelWindow.Open(PanelKind.Audio, _media); };
         MouseLeave += (_, _) => Hide();
-        MouseRightButtonDown += (_, _) => Hide();
+        MouseRightButtonDown += async (_, _) => { await ChangeAsync(true, 0); Hide(); };
         _expiry.Tick += async (_, _) =>
         {
             if (!IsMouseOver || Environment.TickCount64 - _lastChange > 15000) Hide();
@@ -86,3 +86,4 @@ internal sealed partial class VolumeSurface : Window
         _icon.ToolTip = state.Muted ? "Muted" : $"{state.Percent}%";
     }
 }
+

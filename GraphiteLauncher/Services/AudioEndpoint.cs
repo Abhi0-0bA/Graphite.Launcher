@@ -9,7 +9,7 @@ internal readonly record struct AudioEndpoint(bool Muted, int Percent)
 {
     internal string Glyph => Muted || Percent == 0 ? "muted" : Percent < 45 ? "quiet" : "volume";
 
-    internal static AudioEndpoint Read(bool toggle = false, int delta = 0)
+    internal static AudioEndpoint Read(bool toggle = false, int delta = 0, string? id = null, int? percent = null)
     {
         var type = Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E"), true)!;
         var devices = (IEnumDevices)Activator.CreateInstance(type)!;
@@ -17,17 +17,18 @@ internal readonly record struct AudioEndpoint(bool Muted, int Percent)
         IVolume? volume = null;
         try
         {
-            devices.DefaultEndpoint(0, 1, out device); // eRender, eMultimedia
+            if (id is null) devices.DefaultEndpoint(0, 1, out device); // eRender, eMultimedia
+            else devices.GetDevice(id, out device);
             var iid = typeof(IVolume).GUID;
             device.Activate(ref iid, 23, 0, out volume);
             volume.GetMute(out var muted);
             volume.GetScalar(out var level);
-            if (delta != 0)
+            if (delta != 0 || percent.HasValue)
             {
-                level = Math.Clamp(level + (delta / 100f), 0, 1);
+                level = Math.Clamp(percent.HasValue ? percent.Value / 100f : level + (delta / 100f), 0, 1);
                 volume.SetScalar(level, 0);
             }
-            if (toggle || (delta > 0 && muted != 0))
+            if (toggle || ((delta > 0 || percent > 0) && muted != 0))
             {
                 muted = muted == 0 ? 1 : 0;
                 volume.SetMute(muted, 0);
@@ -48,6 +49,7 @@ internal readonly record struct AudioEndpoint(bool Muted, int Percent)
     {
         void EnumAudioEndpoints(int flow, uint state, out nint devices);
         void DefaultEndpoint(int flow, int role, out IDevice device);
+        void GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out IDevice device);
     }
 
     [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

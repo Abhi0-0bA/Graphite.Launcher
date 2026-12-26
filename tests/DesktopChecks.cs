@@ -31,6 +31,13 @@ internal static class DesktopChecks
                 throw new InvalidDataException("Unstable icon path");
         }
         var now = new DateTime(2026, 12, 25, 8, 40, 0, DateTimeKind.Local);
+        var face = Desktop.Dispatcher.Invoke(() => GraphiteIcons.Render("digital-clock", now));
+        var facePixels = new byte[96 * 96 * 4];
+        face.CopyPixels(facePixels, 96 * 4, 0);
+        var inkPoints = Enumerable.Range(0, 96 * 96).Where(i => facePixels[i * 4 + 3] > 32).ToArray();
+        if (inkPoints.Length == 0 || inkPoints.Max(i => i % 96) - inkPoints.Min(i => i % 96) < 80 ||
+            inkPoints.Max(i => i / 96) - inkPoints.Min(i => i / 96) > 58)
+            throw new InvalidDataException("Clock must be a wide, single-line digital face");
         if (CheckFile(GraphiteIcons.Clock(now)) == CheckFile(GraphiteIcons.Clock(now.AddMinutes(1))) ||
             CheckFile(GraphiteIcons.For("graphite:muted")) == CheckFile(GraphiteIcons.For("graphite:volume")))
             throw new InvalidDataException("Stale clock or volume icon");
@@ -50,6 +57,41 @@ internal static class DesktopChecks
         var snapshot = TrayCatalog.Read();
         Console.WriteLine($"Tray catalog: {snapshot.Entries.Length} entries, source = {snapshot.Origin}, images = {snapshot.Entries.Count(x => x.Icon != null)}.");
         Desktop.Dispatcher.Invoke(CheckTray);
+        Desktop.Dispatcher.Invoke(CheckQuickPanels);
+        var flyout = new Rect(100, 40, 470, 520);
+        var dock = new Rect(0, 0, 1920, 24);
+        if (!FlyoutHover.ContainsHotZone(flyout, dock, new Point(300, 30), 8, 48) ||
+            !FlyoutHover.ContainsHotZone(flyout, dock, new Point(96, 250), 8, 48) ||
+            !FlyoutHover.ContainsHotZone(flyout, dock, new Point(300, 566), 8, 48) ||
+            FlyoutHover.ContainsHotZone(flyout, dock, new Point(900, 30), 8, 48) ||
+            FlyoutHover.ContainsHotZone(flyout, dock, new Point(90, 250), 8, 48) ||
+            FlyoutHover.ContainsHotZone(flyout, Rect.Empty, new Point(300, 29), 8, 48) ||
+            !FlyoutHover.ContainsHotZone(new Rect(100, 100, 470, 520), new Rect(0, 640, 1920, 24), new Point(300, 630), 8, 48) ||
+            !FlyoutHover.ContainsHotZone(new Rect(-500, 100, 470, 520), new Rect(-550, 0, 30, 1080), new Point(-510, 300), 8, 48) ||
+            FlyoutHover.ContainsHotZone(flyout, new Rect(0, -200, 1920, 24), new Point(300, -40), 8, 48))
+            throw new InvalidDataException("Flyout hover margin or dock bridge geometry");
+        Console.WriteLine("PASS: DPI-scaled flyout hover margin and bounded Dock-to-menu bridge geometry.");
+        Desktop.Dispatcher.Invoke(() =>
+        {
+            if (BatterySnapshot.HealthPercent(61700, 83000) != 74 || BatterySnapshot.HealthPercent(100, 0) is not null)
+                throw new InvalidDataException("Battery health calculation");
+            var settings = new AppearanceSettings(80, 70);
+            if (FlyoutAppearance.SurfaceColor(settings, false).A != 204 || FlyoutAppearance.SurfaceColor(settings, true).A != 178)
+                throw new InvalidDataException("Surface opacity");
+            var view = new BatterySummaryView(new(100, "Plugged in", "Not discharging", 74, 61700, 83000, 61700));
+            view.Measure(new Size(428, 300));
+            if (view.DesiredSize.Height > 300) throw new InvalidDataException("Battery summary exceeds available space");
+            _ = CheckFile(GraphiteIcons.CompactBattery("phone"));
+            var batteryPanel = new QuickPanelWindow(PanelKind.Battery);
+            batteryPanel.Display([new("Battery", "Battery charge and health", "", "battery", Battery: new(100, "Plugged in", "Not discharging", 74, 61700, 83000, 61700))]);
+            var batteryContent = (FrameworkElement)batteryPanel.Content;
+            batteryContent.Measure(new Size(batteryPanel.Width, batteryPanel.Height));
+            batteryContent.Arrange(new Rect(0, 0, batteryPanel.Width, batteryPanel.Height));
+            batteryContent.UpdateLayout();
+            if (batteryPanel.Scroller.ExtentHeight > batteryPanel.Scroller.ViewportHeight + 1) throw new InvalidDataException("Battery panel requires scrolling");
+            batteryPanel.Close();
+            Console.WriteLine("PASS: Battery summary, compact artwork and translucent appearance.");
+        });
         Desktop.Dispatcher.Invoke(CheckEditor);
         using var media = new MediaBand();
         using var system = new SystemBand();
@@ -92,6 +134,7 @@ internal static class DesktopChecks
         var battery = BandCommand.Button("system.battery", "Charge", "battery", () => { });
         var devices = BandCommand.Button("system.devices", "Devices", "bluetooth", () => { });
         var device = BandCommand.Button("system.device.test", "Mouse", "mouse", () => { }, "35%");
+        var clock = BandCommand.Button("system.clock", "Time", "clock", () => { }, "14:16");
         var band = new Microsoft.CommandPalette.Extensions.Toolkit.WrappedDockItem([], "test", "Test");
         var layout = new BandLayout(band, "system");
         foreach (bool visible in new[] { false, true, false })
@@ -105,6 +148,14 @@ internal static class DesktopChecks
                 band.Items[1].Title != (visible ? "35%" : ""))
                 throw new InvalidDataException("Live label refresh");
         }
+        layout.Apply([ControlPresets.SystemInfo[4]], store, _ => clock);
+        layout.Value(clock, "15:02");
+        if (clock.Title != "15:02" || !string.IsNullOrEmpty(clock.Icon?.Dark?.Icon) || !string.IsNullOrEmpty(clock.Command?.Icon?.Dark?.Icon))
+            throw new InvalidDataException("Clock should use readable text and an empty SDK icon");
+        layout.Apply([ControlPresets.SystemInfo[4] with { IconPath = "graphite:clock" }], store, _ => clock);
+        if (string.IsNullOrEmpty(clock.Icon?.Dark?.Icon)) throw new InvalidDataException("Custom clock icon should remain available");
+        layout.Apply([ControlPresets.SystemInfo[4]], store, _ => clock);
+        if (!string.IsNullOrEmpty(clock.Icon?.Dark?.Icon)) throw new InvalidDataException("Automatic clock icon should clear again");
         Console.WriteLine("PASS: Empty Dock titles, named apps, live media, device labels and gesture hints.");
     }
 
@@ -126,8 +177,8 @@ internal static class DesktopChecks
     private static void CheckLayout(LauncherWindow editor)
     {
         var panel = (FrameworkElement)editor.Content;
-        panel.Measure(new Size(790, 520));
-        panel.Arrange(new Rect(0, 0, 790, 520));
+        panel.Measure(new Size(1000, 620));
+        panel.Arrange(new Rect(0, 0, 1000, 620));
         panel.UpdateLayout();
         if (editor.Rows.ActualWidth < 110 || editor.Art.ActualWidth < 100 ||
             editor.SaveButton.ActualWidth < 80) throw new InvalidDataException("Editor layout");
@@ -170,6 +221,30 @@ internal static class DesktopChecks
         if (tray.MenuAction.IsEnabled || tray.OpenAction.IsEnabled) throw new InvalidDataException("Empty tray actions");
         tray.Search.Text = "";
         if (tray.Rows.Items.Count != 2) throw new InvalidDataException("Tray reset");
+        if (!TrayCatalog.IsExplorerIcon(@"C:\Windows\explorer.exe") ||
+            !TrayCatalog.IsExplorerIcon("EXPLORER.EXE") ||
+            TrayCatalog.IsExplorerIcon(@"C:\Apps\Files.App.Server.exe") || TrayCatalog.IsExplorerIcon(""))
+            throw new InvalidDataException("Explorer tray filter");
+        var live = Enumerable.Range(0, 40).Select(i => new TrayEntry($"App {i:D2}", "Ready", "",
+            GraphiteIcons.Image("app"), $"id-{i}")).ToArray();
+        tray.Display(live);
+        var content = (FrameworkElement)tray.Content;
+        content.Measure(new Size(414, 480));
+        content.Arrange(new Rect(0, 0, 414, 480));
+        content.UpdateLayout();
+        var viewer = tray.Viewport ?? throw new InvalidDataException("Tray scroll viewer");
+        var collection = tray.Rows.ItemsSource;
+        tray.Rows.SelectedIndex = 0;
+        viewer.ScrollToVerticalOffset(20);
+        content.UpdateLayout();
+        double offset = viewer.VerticalOffset;
+        if (offset <= 0) throw new InvalidDataException("Tray test must be scrolled away from the top");
+        var updated = live.Select(x => x with { Tip = "Updated", Icon = GraphiteIcons.Image("music") }).ToArray();
+        tray.Display(updated);
+        content.UpdateLayout();
+        if (!ReferenceEquals(collection, tray.Rows.ItemsSource) || viewer.VerticalOffset != offset ||
+            tray.Rows.SelectedItem is not TrayEntry current || current.LiveId != live[0].LiveId ||
+            current.Tip != "Updated") throw new InvalidDataException("Tray refresh must preserve viewport and selection");
         if (Environment.GetEnvironmentVariable("GRAPHITE_TEST_PREVIEW") == "1")
         {
             tray.Display([.. items, new("Spotify", "Spotify", "", GraphiteIcons.Image("spotify")),
@@ -192,7 +267,104 @@ internal static class DesktopChecks
         gray.CopyPixels(pixel, 4, 0);
         if (pixel[0] != pixel[1] || pixel[1] != pixel[2] || pixel[3] != 120)
             throw new InvalidDataException("Tray monochrome conversion must preserve alpha");
-        Console.WriteLine("PASS: Tray search, snapshot menu guard, empty state and monochrome alpha.");
+        Console.WriteLine("PASS: Tray search, Explorer filter, live refresh scroll and selection, snapshot menu guard, empty state and monochrome alpha.");
+    }
+
+    private static void CheckQuickPanels()
+    {
+        foreach (PanelKind kind in Enum.GetValues<PanelKind>())
+        {
+            var panel = new QuickPanelWindow(kind);
+            panel.Display([new("Group", "Sample device", "Connected", "bluetooth"),
+                new("Group", "Example item", "Ready", "bell")]);
+            var content = (FrameworkElement)panel.Content;
+            content.Measure(new Size(470, 520));
+            content.Arrange(new Rect(0, 0, 470, 520));
+            content.UpdateLayout();
+            if (panel.Rows.Children.Count != 3) throw new InvalidDataException("Quick panel grouped rows");
+            panel.Search.Text = "example";
+            if (panel.Rows.Children.Count != 2) throw new InvalidDataException("Quick panel filtering");
+            if (kind == PanelKind.Notifications)
+            {
+                panel.Display([new("Example app", "Example notification", "", "bell",
+                    () => throw new InvalidDataException("Unexpected notification dismissal"), "test-id")]);
+                if (panel.ClearAll.Visibility != Visibility.Visible) throw new InvalidDataException("Clear all notification action missing");
+                panel.Display([new("Notifications", "No notifications", "", "bell")]);
+                if (panel.ClearAll.Visibility != Visibility.Collapsed) throw new InvalidDataException("Clear all should hide when empty");
+            }
+            panel.Close();
+        }
+        var endpoints = AudioDevices.Read();
+        if (endpoints.Any(x => string.IsNullOrWhiteSpace(x.Id) || string.IsNullOrWhiteSpace(x.Name)))
+            throw new InvalidDataException("Audio endpoint identity");
+        foreach (var endpoint in endpoints)
+        {
+            var level = AudioEndpoint.Read(id: endpoint.Id);
+            if (level.Percent is < 0 or > 100) throw new InvalidDataException("Endpoint volume range");
+        }
+        var (apps, unavailable) = System.Threading.Tasks.Task.Run(() =>
+        {
+            var sessions = AudioDevices.Sessions(endpoints, out int restricted);
+            return (sessions, restricted);
+        }).GetAwaiter().GetResult();
+        if (apps.Any(x => x.Percent is < 0 or > 100 || string.IsNullOrEmpty(x.InstanceId)))
+            throw new InvalidDataException("App session volume or identity");
+        var audio = System.Threading.Tasks.Task.Run(() => new QuickPanelData(PanelKind.Audio).ReadAsync(false)).GetAwaiter().GetResult();
+        if (audio.Count(r => r.Section == "Volume") != 1 || audio.First(r => r.Section == "Volume").Volume is null ||
+            !audio.Any(r => r.Navigate == PanelKind.Mixer) || audio.Count(r => r.Default) != endpoints.Count(e => e.Default))
+            throw new InvalidDataException("Master volume or default selection");
+        var mixer = System.Threading.Tasks.Task.Run(() => new QuickPanelData(PanelKind.Mixer).ReadAsync(false)).GetAwaiter().GetResult();
+        if (mixer.Count(r => r.Volume is not null && r.Section is "Input devices" or "Output devices") != endpoints.Length)
+            throw new InvalidDataException("Mixer endpoint sliders");
+        var window = new QuickPanelWindow(PanelKind.Mixer);
+        PanelVolume volume = new(20, false, _ => throw new InvalidDataException("Unexpected volume write"),
+            () => throw new InvalidDataException("Unexpected mute write"));
+        var sliderRow = new PanelRow("Volume", "Master volume", "", "volume", Key: "master", Volume: volume);
+        window.Display([sliderRow]);
+        var rowElement = window.Rows.Children[1];
+        window.Display([sliderRow with { Volume = volume with { Percent = 80 } }]);
+        if (!ReferenceEquals(rowElement, window.Rows.Children[1])) throw new InvalidDataException("Volume refresh replaced the row");
+        window.Display([new("Output devices", "Primary", "Default device", "headphones", Key: "primary", Default: true),
+            new("Output devices", "Secondary", "", "headphones", Key: "secondary"),
+            new("Apps", "Primary app", "Primary", "volume", Key: "primary|a", Volume: volume),
+            new("Apps", "Secondary app", "Secondary", "volume", Key: "secondary|b", Volume: volume)]);
+        if ((string?)window.OutputPicker.SelectedItem != "Default device" || window.Rows.Children.Count != 5)
+            throw new InvalidDataException("Mixer should start filtered to default output");
+        window.OutputPicker.SelectedItem = "All outputs";
+        if (window.Rows.Children.Count != 6) throw new InvalidDataException("All outputs filter");
+        window.Close();
+        if (AudioDevices.IsRunningSession(0) || !AudioDevices.IsRunningSession(1) || AudioDevices.IsRunningSession(2))
+            throw new InvalidDataException("Inactive audio session filtering");
+        var folder = Directory.CreateTempSubdirectory("GraphiteClocksTest");
+        var clockFile = Path.Combine(folder.FullName, "world-clocks.json");
+        try
+        {
+            var indore = new WorldClock("Indore", "India Standard Time");
+            var sydney = new WorldClock("Sydney", "AUS Eastern Standard Time");
+            WorldClocks.Add(indore, clockFile); WorldClocks.Add(sydney, clockFile); WorldClocks.Add(indore, clockFile);
+            var clocks = WorldClocks.Read(clockFile);
+            var instant = new DateTimeOffset(2026, 12, 26, 8, 0, 0, TimeSpan.Zero);
+            if (clocks.Length != 2 || clocks[0].Time(instant).Offset != TimeSpan.FromMinutes(330) || clocks[1].Time(instant).Offset != TimeSpan.FromHours(11))
+                throw new InvalidDataException("World clock persistence or daylight saving time");
+            WorldClocks.Remove(indore.Key, clockFile);
+            if (WorldClocks.Read(clockFile).Single().City != "Sydney") throw new InvalidDataException("World clock removal");
+        }
+        finally { folder.Delete(recursive: true); }
+        var banner = new NotificationBannerWindow("Example app", "Preview title", "Preview notification body.");
+        var longBanner = new NotificationBannerWindow("Example app", "Preview title", string.Concat(Enumerable.Repeat("Long notification message. ", 12)));
+        var emptyBanner = new NotificationBannerWindow("Example app", "Preview title", "");
+        if (banner.Height >= 111 || longBanner.Height <= banner.Height || emptyBanner.Height >= banner.Height)
+            throw new InvalidDataException("Notification card did not size to its content");
+        var bannerContent = (FrameworkElement)banner.Content;
+        bannerContent.Measure(new Size(352, banner.Height));
+        bannerContent.Arrange(new Rect(0, 0, 352, banner.Height));
+        bannerContent.UpdateLayout();
+        banner.Close();
+        longBanner.Close();
+        emptyBanner.Close();
+        if (BluetoothConnections.ParseAddress("12:34:56:78:9A:BC") != 0x123456789ABC || BluetoothConnections.ParseAddress("01") != 0)
+            throw new InvalidDataException("Bluetooth address validation");
+        Console.WriteLine($"PASS: Graphite panels render and filter; {endpoints.Length} endpoint levels, {apps.Length} app sessions, {unavailable} restricted outputs; mixer defaults, world clocks, and banner layout verified.");
     }
 
     private static void CheckEditor()
@@ -206,7 +378,7 @@ internal static class DesktopChecks
                 .Select(p => LauncherPresets.Create(p, [])).Select(e => e.Kind == "appId" ? e with { Target = "test!App" } : e).ToList();
             store.Save(new LauncherConfiguration(2, entries));
             var editor = new LauncherWindow(store);
-            if (editor.Rows.Items.Count != 5 || editor.Preview.Source is null) throw new InvalidDataException("Editor state");
+            if (editor.Rows.Items.Count != 6 || editor.Preview.Source is null) throw new InvalidDataException("Editor state");
             editor.Rows.SelectedIndex = 2;
             CheckLayout(editor);
             editor.Label.Text = "My player";
@@ -218,9 +390,55 @@ internal static class DesktopChecks
             editor.ActionPicker.SelectedIndex = 2;
             editor.SystemTab.IsChecked = true;
             editor.RemoveButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            editor.SettingsTab.IsChecked = true;
+            if (editor.SettingsPanel.Visibility != Visibility.Visible || editor.LauncherPanel.Visibility != Visibility.Collapsed)
+                throw new InvalidDataException("Settings tab visibility");
+            editor.LiveTraySwitch.IsChecked = true;
+            editor.HideTaskbarSwitch.IsChecked = true;
             editor.Close();
-            if (!store.Load().SequenceEqual(entries)) throw new InvalidDataException("Cancelled edit saved");
+            if (!store.Load().SequenceEqual(entries) || store.LiveTrayEnabled || store.HideTaskbar)
+                throw new InvalidDataException("Cancelled edit saved");
             var save = new LauncherWindow(store);
+            save.ThemesTab.IsChecked = true;
+            if (save.ThemesPage.Visibility != Visibility.Visible || save.ThemePreview.Background == null) throw new InvalidDataException("Themes");
+            save.MainTab.IsChecked = true;
+            var testRule = new SenderRule("Test sender");
+            var instant = DateTimeOffset.UtcNow;
+            foreach (var duration in new[] { 15, 30, 60 })
+            {
+                var muted = testRule with { MutedUntil = SenderRule.Deadline(duration, instant) };
+                if (!muted.InCenter || muted.CanBanner(instant.UtcTicks) || !muted.CanBanner(instant.AddMinutes(duration).UtcTicks + 1))
+                    throw new InvalidDataException("Timed mute");
+            }
+            if ((testRule with { Enabled = false }).InCenter || (testRule with { Center = false }).InCenter ||
+                (testRule with { Banner = false }).CanBanner(instant.UtcTicks) || (testRule with { MutedUntil = long.MaxValue }).CanBanner(instant.UtcTicks))
+                throw new InvalidDataException("Sender filters");
+            var card = save.SenderCard("test.sender", "Test sender");
+            var body = (System.Windows.Controls.StackPanel)card.Child;
+            var options = (System.Windows.Controls.StackPanel)body.Children[1];
+            var bannerCheck = (System.Windows.Controls.CheckBox)options.Children[0];
+            bannerCheck.IsChecked = false;
+            bannerCheck.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.CheckBox.ClickEvent));
+            var quietPanel = new QuickPanelWindow(PanelKind.Notifications, quietConfigPath: path);
+            if (quietPanel.QuietRow.Visibility != Visibility.Visible || quietPanel.QuietSwitch.IsChecked == true)
+                throw new InvalidDataException("DND switch default state");
+            quietPanel.QuietSwitch.IsChecked = true;
+            quietPanel.QuietSwitch.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.CheckBox.ClickEvent));
+            var enabledQuiet = NotificationQuietMode.Read(path);
+            if (!enabledQuiet.Enabled || enabledQuiet.AllowsBanner(DateTimeOffset.UtcNow.UtcTicks)) throw new InvalidDataException("DND failed to suppress banners");
+            quietPanel.Close();
+            var quietEditor = new LauncherWindow(store);
+            if (quietEditor.QuietSwitch.IsChecked != true) throw new InvalidDataException("Editor did not load Dock DND setting");
+            quietEditor.QuietSwitch.IsChecked = false;
+            quietEditor.QuietSwitch.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.CheckBox.ClickEvent));
+            var resumedQuiet = NotificationQuietMode.Read(path);
+            if (resumedQuiet.Enabled || resumedQuiet.AllowsBanner(resumedQuiet.ChangedAtUtcTicks) || !resumedQuiet.AllowsBanner(resumedQuiet.ChangedAtUtcTicks + 1))
+                throw new InvalidDataException("DND replay suppression or resume failed");
+            quietEditor.Close();
+            var resumedPanel = new QuickPanelWindow(PanelKind.Notifications, quietConfigPath: path);
+            if (resumedPanel.QuietSwitch.IsChecked == true) throw new InvalidDataException("Dock did not load editor DND setting");
+            resumedPanel.Close();
+            Console.WriteLine("PASS: Graphite DND switches share persistent state and do not replay paused banners.");
             save.Preset.SelectedItem = "Default browser";
             save.AddButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
             save.Label.Text = "My browser";
@@ -242,13 +460,23 @@ internal static class DesktopChecks
             save.MediaTab.IsChecked = true;
             if (save.Label.Text != "Playback") throw new InvalidDataException("Lost unsaved edits");
             CheckLayout(save);
+            save.SettingsTab.IsChecked = true;
+            save.LiveTraySwitch.IsChecked = true;
             save.SaveButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            if (save.Status.Text != "Changes applied.") throw new InvalidDataException("Save confirmation missing");
+            save.SaveButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            if (save.Status.Text != "Changes applied.") throw new InvalidDataException("Repeat save failed");
             var updated = store.Load();
-            if (updated.Count != 5 || updated[^1].Kind != "browser" || updated[^1].Name != "My browser" ||
+            if (!store.EditorShortcutConfigured || updated.Count(x => x.Kind == "editor") != 1 ||
+                store.MainWithEditor(updated.Where(x => x.Kind != "editor").ToList()).Any(x => x.Kind == "editor") ||
+                store.Senders["test.sender"].Banner || !store.Senders["test.sender"].Center) throw new InvalidDataException("Editor shortcut or center-only sender");
+            Console.WriteLine("PASS: Graphite shortcut, navigation, sender delivery and mute intervals.");
+            if (updated.Count != 6 || updated[^1].Kind != "browser" || updated[^1].Name != "My browser" ||
                 updated[^1].IconPath != "graphite:firefox" || updated[0].Id != entries[1].Id)
                 throw new InvalidDataException($"Editor save: {save.Status.Text}");
             if (store.Media[0].Name != "Playback" || store.Media[0].IconPath != "graphite:spotify" ||
-                store.SystemInfo[^2].Target != "system.tray" || store.SystemInfo[^1].Kind != "browser")
+                store.SystemInfo[^2].Target != "system.tray" || store.SystemInfo[^1].Kind != "browser" ||
+                !store.LiveTrayEnabled || store.HideTaskbar)
                 throw new InvalidDataException("Control configuration lost");
             using var media = new MediaBand();
             using var system = new SystemBand();
@@ -258,6 +486,20 @@ internal static class DesktopChecks
                 system.Band.Items[^2].Command?.Id != "org.graphite.launcher.system.tray" ||
                 system.Band.Items[^1].Command?.Id != "org.graphite.launcher.system.app.browser")
                 throw new InvalidDataException("Configured command identities");
+            var profilePath = Path.Combine(folder.FullName, "preset.json");
+            var profile = new ProfilePreset(1, new LauncherConfiguration(3, [.. updated], store.Media, store.SystemInfo, true, false, store.Appearance),
+                [new("Sydney", "AUS Eastern Standard Time")], true, true);
+            ProfilePresets.Write(profilePath, profile);
+            var restored = ProfilePresets.Read(profilePath);
+            if (!restored.Configuration.Launchers.SequenceEqual(updated) || !restored.Configuration.Media!.SequenceEqual(store.Media) ||
+                !restored.Configuration.SystemInfo!.SequenceEqual(store.SystemInfo) || restored.Configuration.Appearance != store.Appearance || !restored.Clocks.SequenceEqual(profile.Clocks) || !restored.NotificationBanners)
+                throw new InvalidDataException("Incomplete preset round trip");
+            ProfilePresets.ApplyExtras(restored, path);
+            if (!ProfilePresets.Capture(restored.Configuration, path).Clocks.SequenceEqual(profile.Clocks) || !ProfilePresets.Capture(restored.Configuration, path).NotificationBanners || ProfilePresets.Capture(restored.Configuration, path).DoNotDisturb != true)
+                throw new InvalidDataException("Preset extras not restored");
+            File.Delete(profilePath); File.Delete(Path.Combine(folder.FullName, "world-clocks.json")); File.Delete(Path.Combine(folder.FullName, "notification-banners.enabled"));
+            File.Delete(Path.Combine(folder.FullName, "notification-dnd.state"));
+            save.Close();
             Console.WriteLine("PASS: Band tabs, action swap, custom icon, system tray preset, cross-tab save and stable IDs.");
             Console.WriteLine("PASS: Editor layout, reorder, cancel, add, remove, icon selection, save and reopen.");
         }

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using GraphiteLauncher.Artwork;
+using GraphiteLauncher.Editor;
 using GraphiteLauncher.Services;
 using Microsoft.CommandPalette.Extensions.Toolkit;
 using Windows.Devices.Bluetooth;
@@ -19,13 +20,15 @@ internal sealed partial class SystemBand : IDisposable
 {
     private static readonly string[] ContainerProperties = ["System.Devices.Aep.ContainerId", "System.Devices.Aep.Category"];
     private static readonly string[] BatteryProperties = ["{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2"];
-    private readonly ListItem _wifi = Button("system.wifi", "Wi-Fi networks", "wifi", () => Open("ms-availablenetworks:"));
-    private readonly ListItem _bluetooth = Button("system.bluetooth", "Bluetooth in Quick Settings", "bluetooth", () => Press(0x41, windows: true));
+    private readonly ListItem _wifi = Button("system.wifi", "Wi-Fi networks", "wifi", () => QuickPanelWindow.Open(PanelKind.Wifi));
+    private readonly ListItem _bluetooth = Button("system.bluetooth", "Bluetooth devices", "bluetooth", () => QuickPanelWindow.Open(PanelKind.Bluetooth));
     private readonly ListItem _devices = Button("system.devices", "Connected device batteries", "bluetooth", () => { });
-    private readonly ListItem _battery = Button("system.battery", "Battery usage", "battery", () => Open("ms-settings:batterysaver-usagedetails"));
-    private readonly ListItem _clock = Button("system.clock", "Date and time", "clock", () => Open("ms-settings:dateandtime"));
-    private readonly ListItem _notifications = Button("system.notifications", "Notification center", "bell", () => Press(0x4E, windows: true));
-    private readonly ListItem _tray = Button("system.tray", "System tray", "tray", TrayMenu.Open);
+    private readonly ListItem _battery = Button("system.battery", "Battery usage", "battery", () => QuickPanelWindow.Open(PanelKind.Battery));
+    private readonly ListItem _clock = Button("system.clock", "Date and time", "clock", () => QuickPanelWindow.Open(PanelKind.Clock), DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture));
+    private readonly ListItem _notifications = Button("system.notifications", "Notification center", "bell", () => QuickPanelWindow.Open(PanelKind.Notifications));
+    private readonly ListItem _tray;
+    private readonly TaskbarHiderService _hider = new();
+    private bool _liveTrayEnabled;
     private readonly BandLayout _layout;
     private readonly Timer _timer;
     private int _busy;
@@ -37,6 +40,8 @@ internal sealed partial class SystemBand : IDisposable
 
     internal SystemBand()
     {
+        _tray = Button("system.tray", "System tray", "tray", () =>
+            TrayMenu.Open(Volatile.Read(ref _liveTrayEnabled), () => _hider.TogglePause() || TrayMenu.ToggleTaskbar()));
         ((BandCommand)_devices.Command!).Message = () => _devices.Subtitle;
         Band = new WrappedDockItem([_wifi, _bluetooth, _battery, _clock, _notifications],
             "org.graphite.launcher.system", "Graphite Launcher: System info")
@@ -45,12 +50,19 @@ internal sealed partial class SystemBand : IDisposable
         _timer = new Timer(_ => Update(), null, 0, 3000);
     }
 
-    internal void Configure(ConfigurationStore store) => _layout.Apply(store.SystemInfo, store, target => target switch
+    internal void Configure(ConfigurationStore store)
     {
-        "system.wifi" => _wifi, "system.bluetooth" => _bluetooth, "system.devices" => _devices,
-        "system.battery" => _battery, "system.clock" => _clock, "system.notifications" => _notifications,
-        "system.tray" => _tray, _ => throw new ArgumentException(target),
-    });
+        Volatile.Write(ref _liveTrayEnabled, store.LiveTrayEnabled);
+        FlyoutAppearance.Apply(store.Appearance);
+        if (!store.LiveTrayEnabled) _ = Desktop.Dispatcher.InvokeAsync(TrayWindow.StopPersistent);
+        _hider.SetEnabled(store.HideTaskbar);
+        _layout.Apply(store.SystemInfo, store, target => target switch
+        {
+            "system.wifi" => _wifi, "system.bluetooth" => _bluetooth, "system.devices" => _devices,
+            "system.battery" => _battery, "system.clock" => _clock, "system.notifications" => _notifications,
+            "system.tray" => _tray, _ => throw new ArgumentException(target),
+        });
+    }
 
     private void Update()
     {
@@ -60,7 +72,7 @@ internal sealed partial class SystemBand : IDisposable
             var minute = now.Hour * 60 + now.Minute;
             if (minute != _minute)
             {
-                _layout.Icon(_clock, GraphiteIcons.Clock(now));
+                _layout.Value(_clock, now.ToString("HH:mm", CultureInfo.InvariantCulture));
                 _clock.Subtitle = now.ToString("f", CultureInfo.CurrentCulture);
                 _minute = minute;
             }
@@ -145,5 +157,6 @@ internal sealed partial class SystemBand : IDisposable
         }
     }
 
-    public void Dispose() => _timer.Dispose();
+    public void Dispose() { _timer.Dispose(); _hider.Dispose(); Desktop.Dispatcher.Invoke(TrayWindow.StopPersistent); }
 }
+

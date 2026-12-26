@@ -17,6 +17,7 @@ internal sealed class BandLayout(WrappedDockItem band, string prefix)
     private readonly Dictionary<ListItem, LauncherEntry> _settings = [];
     private List<(LauncherEntry Entry, ListItem Item)> _ordered = [];
     private (ListItem Item, string Value)[] _devices = [];
+    private bool _compactBatteries;
 
     internal static ListItem App(LauncherEntry entry, ConfigurationStore store, string prefix)
     {
@@ -32,6 +33,7 @@ internal sealed class BandLayout(WrappedDockItem band, string prefix)
         lock (_gate)
         {
             _ordered = [];
+            _compactBatteries = store.Appearance.CompactBatteries;
             _settings.Clear();
             foreach (var entry in entries)
             {
@@ -48,6 +50,15 @@ internal sealed class BandLayout(WrappedDockItem band, string prefix)
                 command.Name = entry.Name;
                 _settings[item] = entry;
                 item.Icon = entry.IconPath.Length == 0 ? _liveIcons[item] : GraphiteIcons.For(entry.IconPath);
+                if (entry.Target == "system.clock")
+                {
+                    // An empty SDK icon, not an invisible 96px image. Also clear
+                    // the command icon so the host cannot fall back to it.
+                    command.Icon = entry.IconPath.Length == 0 ? new IconInfo(string.Empty) : _liveIcons[item];
+                    if (entry.IconPath.Length == 0) item.Icon = command.Icon;
+                }
+                if (entry.Target == "system.battery" && entry.IconPath.Length == 0 && ControlPresets.ShowsLabel(entry))
+                    item.Icon = BatteryArtwork(command);
                 var live = ControlPresets.HasValue(entry.Target);
                 item.Title = !ControlPresets.ShowsLabel(entry) ? string.Empty :
                     live ? _values[item] : entry.Name;
@@ -57,6 +68,8 @@ internal sealed class BandLayout(WrappedDockItem band, string prefix)
             Publish();
         }
     }
+
+    private IconInfo BatteryArtwork(BandCommand command) => _compactBatteries ? GraphiteIcons.CompactBattery(command.Glyph) : (IconInfo)command.Icon!;
 
     internal void Icon(ListItem item, IconInfo icon)
     {
@@ -99,7 +112,8 @@ internal sealed class BandLayout(WrappedDockItem band, string prefix)
             foreach (var (device, value) in _devices)
             {
                 var command = (BandCommand)device.Command!;
-                device.Icon = entry.IconPath.Length == 0 ? command.Icon : item.Icon;
+                device.Icon = entry.IconPath.Length == 0 ? (ControlPresets.ShowsLabel(entry)
+                    ? BatteryArtwork(command) : command.Icon) : item.Icon;
                 device.Title = ControlPresets.ShowsLabel(entry) ? value : string.Empty;
                 device.Subtitle = entry.Name + " · " + command.Name;
                 result.Add(device);

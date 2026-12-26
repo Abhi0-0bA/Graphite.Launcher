@@ -12,7 +12,7 @@
   <Identity
     Name="GraphiteLauncher"
     Publisher="CN=Graphite Launcher Development"
-    Version="0.4.3.0" />
+    Version="0.7.0.0" />
   <!-- When you're ready to publish your extension, you'll need to change the
        Publisher= to match your own identity -->
 
@@ -78,6 +78,12 @@
     <Capability Name="internetClient" />
     <rescap:Capability Name="runFullTrust" />
     <uap7:Capability Name="globalMediaControl" />
+    <uap3:Capability Name="userNotificationListener" />
     <DeviceCapability Name="bluetooth" />
+    <DeviceCapability Name="wiFiControl" />
+    <DeviceCapability Name="location" />
+    <DeviceCapability Name="radios" />
   </Capabilities>
 </Package>
+
+

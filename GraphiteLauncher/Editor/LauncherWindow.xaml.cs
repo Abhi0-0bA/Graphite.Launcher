@@ -7,7 +7,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using GraphiteLauncher.Artwork;
+using GraphiteLauncher.Bands;
 using GraphiteLauncher.Models;
 using GraphiteLauncher.Services;
 using Microsoft.Win32;
@@ -35,7 +37,10 @@ internal sealed partial class LauncherWindow : Window
         ["Shortcut"] = "graphite:app",
     };
     private readonly ConfigurationStore _store;
-    private readonly string _snapshot;
+    private string _snapshot;
+    private ProfilePreset? _pendingPreset;
+    private bool _bannerChanged;
+    private readonly DispatcherTimer _quietRefresh = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly List<LauncherEntry>[] _lists;
     private int _tab;
     private List<LauncherEntry> Entries => _lists[_tab];
@@ -73,9 +78,20 @@ internal sealed partial class LauncherWindow : Window
     {
         InitializeComponent();
         _store = store;
-        _lists = [[.. store.Load()], [.. store.Media], [.. store.SystemInfo]];
+        _lists = [store.MainWithEditor(store.Load()), [.. store.Media], [.. store.SystemInfo]];
         if (store.Error != null) throw new InvalidDataException(store.Error);
+        _rules = new(store.Senders, StringComparer.OrdinalIgnoreCase);
+        SenderSort.SelectedIndex = 0;
+        AppearanceTone.SelectionChanged += (_, _) => PreviewTheme();
         _snapshot = File.ReadAllText(store.FilePath);
+        LiveTraySwitch.IsChecked = store.LiveTrayEnabled;
+        HideTaskbarSwitch.IsChecked = store.HideTaskbar;
+        LoadAppearance(store.Appearance);
+        BannerSwitch.IsChecked = File.Exists(Path.Combine(Path.GetDirectoryName(store.FilePath)!, "notification-banners.enabled"));
+        RefreshQuietMode();
+        _quietRefresh.Tick += (_, _) => RefreshQuietMode();
+        Loaded += (_, _) => _quietRefresh.Start();
+        Closed += (_, _) => _quietRefresh.Stop();
         Catalog.ItemsSource = new[] { new RegisteredApp("Finding installed apps…", "") };
         MainTab.IsChecked = true;
         Status.Text = "Finding installed apps…";
@@ -90,6 +106,7 @@ internal sealed partial class LauncherWindow : Window
         Catalog.ItemsSource = new[] { new RegisteredApp(_apps.Length == 0 ? "No installed apps found" : "Choose installed app…", "") }.Concat(_apps);
         _updating = false;
         foreach (var list in _lists) TargetResolver.ResolveMissing(list, _apps);
+        if (NotificationsTab.IsChecked == true) RenderSenders();
         Display();
         Status.Text = "Changes stay local and apply when you save.";
     }
@@ -121,9 +138,28 @@ internal sealed partial class LauncherWindow : Window
 
     private void SwitchTab(object sender, RoutedEventArgs e)
     {
+        bool settings = sender != MainTab && sender != SystemTab && sender != MediaTab;
+        PageTitle.Text = ((RadioButton)sender).Content.ToString();
+        GeneralPage.Visibility = sender == SettingsTab ? Visibility.Visible : Visibility.Collapsed;
+        AppearancePage.Visibility = sender == AppearanceTab ? Visibility.Visible : Visibility.Collapsed;
+        ThemesPage.Visibility = sender == ThemesTab ? Visibility.Visible : Visibility.Collapsed;
+        NotificationsPage.Visibility = sender == NotificationsTab ? Visibility.Visible : Visibility.Collapsed;
+        ExperimentalPage.Visibility = sender == ExperimentalTab ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPanel.ScrollToTop();
+        if (sender == NotificationsTab) RefreshSenders(sender, e);
+        if (sender == ThemesTab) PreviewTheme();
+        SettingsPanel.Visibility = settings ? Visibility.Visible : Visibility.Collapsed;
+        LauncherPanel.Visibility = Preset.Visibility = AddButton.Visibility = settings ? Visibility.Collapsed : Visibility.Visible;
+        if (settings)
+        {
+            HiderStatus.Visibility = TaskbarHiderService.LegacyRunning() ? Visibility.Visible : Visibility.Collapsed;
+            return;
+        }
         _tab = sender == MediaTab ? 1 : sender == SystemTab ? 2 : 0;
         Rebuild(0);
     }
+
+    private void FeatureChanged(object sender, RoutedEventArgs e) => Status.Text = "Unsaved changes";
 
     private void Rebuild(int index)
     {
@@ -164,14 +200,16 @@ internal sealed partial class LauncherWindow : Window
         AppTarget.Visibility = control ? Visibility.Collapsed : Visibility.Visible;
         ShowText.Content = control && ControlPresets.HasValue(entry.Target) ? "Show live value on the Dock" : "Show name on the Dock";
         ShowText.IsChecked = ControlPresets.ShowsLabel(entry);
+        ShowText.IsEnabled = !(control && entry.Target == "system.clock" && entry.IconPath.Length == 0);
         Hint.Text = control ? "Automatic follows live icon changes. A custom icon stays fixed. Choosing an action already on this band swaps the two controls."
             : "Choose an installed app or browse for an .exe or .lnk. Changes apply to this Dock only.";
         Art.ItemsSource = control ? Icons.Keys.Prepend("Automatic") : Icons.Keys;
         Target.Text = entry.Target;
-        Target.IsReadOnly = entry.Kind is "browser" or "palette";
+        Target.IsReadOnly = entry.Kind is "browser" or "palette" or "editor";
         Kind.Text = entry.Kind switch
         {
             "control" => Controls.First(x => x.Target == entry.Target).Name + "  ·  Built-in action",
+            "editor" => "Graphite Launcher settings",
             "browser" => "Windows default browser",
             "palette" => "Command Palette search",
             "appId" => "Registered application",
@@ -309,6 +347,92 @@ internal sealed partial class LauncherWindow : Window
 
     private void Cancel(object sender, RoutedEventArgs e) => Close();
 
+    private void LoadAppearance(AppearanceSettings appearance)
+    {
+        AppearanceTone.SelectedValue = appearance.Surface;
+        MenuOpacitySlider.Value = appearance.MenuOpacity;
+        BannerOpacitySlider.Value = appearance.BannerOpacity;
+        CornerSlider.Value = appearance.CornerRadius;
+        HoverDelaySlider.Value = appearance.HoverDelay;
+        CompactBatterySwitch.IsChecked = appearance.CompactBatteries;
+    }
+
+    private void ResetAppearance(object sender, RoutedEventArgs e) => LoadAppearance(new());
+
+    private LauncherConfiguration CurrentConfiguration() => new(3, [.. _lists[0]], [.. _lists[1]], [.. _lists[2]],
+        LiveTraySwitch.IsChecked == true, HideTaskbarSwitch.IsChecked == true,
+        new AppearanceSettings((int)MenuOpacitySlider.Value, (int)BannerOpacitySlider.Value, (int)CornerSlider.Value,
+            (int)HoverDelaySlider.Value, AppearanceTone.SelectedValue as string ?? "Graphite", CompactBatterySwitch.IsChecked == true), new(_rules, StringComparer.OrdinalIgnoreCase), true);
+
+    private void BannerChanged(object sender, RoutedEventArgs e) { _bannerChanged = true; Status.Text = "Unsaved changes"; }
+    private void RefreshQuietMode()
+    {
+        try { QuietSwitch.IsChecked = _pendingPreset?.DoNotDisturb ?? NotificationQuietMode.Read(_store.FilePath).Enabled; }
+        catch (Exception) { /* Keep the last valid switch state. */ }
+    }
+    private void QuietChanged(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            bool enabled = QuietSwitch.IsChecked == true;
+            NotificationBanners.SetQuietMode(enabled, _store.FilePath);
+            if (_pendingPreset is not null) _pendingPreset = _pendingPreset with { DoNotDisturb = enabled };
+            Status.Text = enabled ? "Do not disturb enabled. Graphite banners paused." : "Do not disturb disabled.";
+        }
+        catch (Exception ex) { Status.Text = ex.Message; RefreshQuietMode(); }
+    }
+    private void WindowsNotifications(object sender, RoutedEventArgs e) => BandCommand.Open("ms-settings:notifications");
+    private void WindowsLockScreen(object sender, RoutedEventArgs e) => BandCommand.Open("ms-settings:lockscreen");
+
+    private void SaveProfile(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Directory.CreateDirectory(ProfilePresets.Folder);
+            var picker = new SaveFileDialog { Title = "Save Graphite profile preset", InitialDirectory = ProfilePresets.Folder,
+                FileName = "My Graphite profile.json", Filter = "Graphite profile|*.json", DefaultExt = ".json", AddExtension = true };
+            if (picker.ShowDialog(this) != true) return;
+            var config = CurrentConfiguration();
+            var profile = ProfilePresets.Capture(config, _store.FilePath);
+            if (_pendingPreset is not null) profile = profile with { Clocks = _pendingPreset.Clocks, NotificationBanners = _pendingPreset.NotificationBanners, DoNotDisturb = _pendingPreset.DoNotDisturb ?? profile.DoNotDisturb };
+            if (_bannerChanged) profile = profile with { NotificationBanners = BannerSwitch.IsChecked == true };
+            ProfilePresets.Write(picker.FileName, profile);
+            Status.Text = "Preset saved: " + Path.GetFileNameWithoutExtension(picker.FileName);
+        }
+        catch (Exception ex) { Status.Text = "Preset not saved: " + ex.Message; }
+    }
+
+    private void LoadProfile(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Directory.CreateDirectory(ProfilePresets.Folder);
+            var picker = new OpenFileDialog { Title = "Load Graphite profile preset", InitialDirectory = ProfilePresets.Folder, Filter = "Graphite profile|*.json" };
+            if (picker.ShowDialog(this) != true) return;
+            var profile = ProfilePresets.Read(picker.FileName);
+            if (MessageBox.Show(this, "Replace the current editor draft with this preset? Your active settings will not change until you save.", "Load preset", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+            var config = profile.Configuration;
+            _lists[0] = [.. config.Launchers]; _lists[1] = [.. config.Media ?? ControlPresets.Media.ToList()]; _lists[2] = [.. config.SystemInfo ?? ControlPresets.SystemInfo.ToList()];
+            _rules = new(config.Senders ?? [], StringComparer.OrdinalIgnoreCase);
+            if (!config.EditorShortcutConfigured && !_lists[0].Any(x => x.Kind == "editor"))
+                _lists[0].Add(LauncherPresets.Unique(LauncherPresets.Create("Graphite Launcher", []), _lists[0]));
+            Rebuild(0);
+            LiveTraySwitch.IsChecked = config.LiveTrayEnabled; HideTaskbarSwitch.IsChecked = config.HideTaskbar;
+            LoadAppearance(config.Appearance ?? new());
+            BannerSwitch.IsChecked = profile.NotificationBanners;
+            _pendingPreset = profile; _bannerChanged = false;
+            RefreshQuietMode();
+            Status.Text = "Preset loaded. Select Save changes to apply it.";
+        }
+        catch (Exception ex) { Status.Text = "Preset not loaded: " + ex.Message; }
+    }
+
+    private void OpenProfiles(object sender, RoutedEventArgs e)
+    {
+        try { Directory.CreateDirectory(ProfilePresets.Folder); BandCommand.Open(ProfilePresets.Folder); }
+        catch (Exception ex) { Status.Text = ex.Message; }
+    }
+
     private void Save(object sender, RoutedEventArgs e)
     {
         try
@@ -332,8 +456,22 @@ internal sealed partial class LauncherWindow : Window
                     return;
                 }
             }
-            _store.Save(new LauncherConfiguration(3, _lists[0], _lists[1], _lists[2]), _snapshot);
-            Close();
+            var config = CurrentConfiguration();
+            _store.Save(config, _snapshot);
+            _snapshot = File.ReadAllText(_store.FilePath);
+            if (_pendingPreset is not null)
+            {
+                ProfilePresets.ApplyExtras(_pendingPreset with { Configuration = config, NotificationBanners = BannerSwitch.IsChecked == true }, _store.FilePath);
+                _pendingPreset = null;
+                RefreshQuietMode();
+            }
+            else if (_bannerChanged)
+            {
+                var path = Path.Combine(Path.GetDirectoryName(_store.FilePath)!, "notification-banners.enabled");
+                if (BannerSwitch.IsChecked == true) File.WriteAllText(path, "enabled"); else File.Delete(path);
+            }
+            _bannerChanged = false;
+            Status.Text = "Changes applied.";
         }
         catch (Exception ex) { Status.Text = ex.Message; }
     }

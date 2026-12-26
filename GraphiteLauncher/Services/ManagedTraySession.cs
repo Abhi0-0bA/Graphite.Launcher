@@ -10,7 +10,8 @@ using ManagedShell.WindowsTray;
 
 namespace GraphiteLauncher.Services;
 
-// Experimental, explicitly started on the tray window's STA, never at extension startup.
+// Experimental, lazily started on the shared UI STA. When enabled in settings,
+// the receiver survives flyout dismissal to avoid repeated shell initialization.
 internal sealed partial class ManagedTraySession : IDisposable
 {
     private readonly TrayService _service = new();
@@ -35,7 +36,8 @@ internal sealed partial class ManagedTraySession : IDisposable
     }
 
     internal TrayEntry[] Read(bool originalColors) => _area.TrayIcons
-        .Where(x => !x.IsHidden && x.Icon != null && x.HWnd != 0 && IsWindow(x.HWnd) != 0)
+        .Where(x => !x.IsHidden && x.Icon != null && x.HWnd != 0 && IsWindow(x.HWnd) != 0 &&
+            !TrayCatalog.IsExplorerIcon(x.Path ?? ""))
         .Select(x => new TrayEntry(TrayCatalog.DisplayName(x.Path ?? "", x.Title ?? ""),
             x.Title ?? "", x.Path ?? "", originalColors || x.Icon is not BitmapSource bitmap
                 ? x.Icon : _monochrome.GetValue(bitmap, Grayscale), Key(x)))

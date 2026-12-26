@@ -9,7 +9,7 @@ namespace GraphiteLauncher.Services;
 internal static partial class LauncherPresets
 {
     internal static readonly string[] Names = ["Command Palette", "Windows Terminal", "Spotify",
-        "ChatGPT", "Claude", "Default browser", "Files", "File Explorer", "Custom shortcut"];
+        "ChatGPT", "Claude", "Default browser", "Files", "File Explorer", "Graphite Launcher", "Custom shortcut"];
 
     internal static LauncherEntry Create(string preset, IReadOnlyList<RegisteredApp> apps)
     {
@@ -17,6 +17,7 @@ internal static partial class LauncherPresets
             new(id, preset, "appId", AppDiscovery.FindUnique(apps, [preset, .. aliases]), icon);
         return preset switch
         {
+            "Graphite Launcher" => new("graphite-editor", preset, "editor", "configure", "Assets/Graphite/Graphite.ico", false),
             "Command Palette" => new("palette", preset, "palette", "x-cmdpal://", "graphite:command"),
             "Windows Terminal" => App("terminal", "Assets/Graphite/Terminal.ico", "Terminal"),
             "Spotify" => App("spotify", "graphite:spotify"),

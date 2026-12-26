@@ -20,6 +20,9 @@ internal sealed record TrayEntry(string Name, string Tip, string Path, ImageSour
 
     internal bool Matches(string query) => Name.Contains(query, StringComparison.CurrentCultureIgnoreCase)
         || Tip.Contains(query, StringComparison.CurrentCultureIgnoreCase);
+
+    internal bool SameIcon(TrayEntry other) => LiveId is not null || other.LiveId is not null
+        ? LiveId == other.LiveId : Path == other.Path && Name == other.Name && Tip == other.Tip;
 }
 
 internal static class TrayCatalog
@@ -60,6 +63,7 @@ internal static class TrayCatalog
                 var item = Marshal.PtrToStructure<Item>(data);
                 if (item.Window == 0 || item.Icon == 0) return;
                 var path = Marshal.PtrToStringUni(item.Executable) ?? "";
+                if (IsExplorerIcon(path)) return;
                 var tip = (Marshal.PtrToStringUni(item.Tooltip) ?? "").Trim();
                 var name = DisplayName(path, tip);
                 if (name.Length == 0) return;
@@ -80,6 +84,10 @@ internal static class TrayCatalog
             return tip.Split(['\r', '\n'], 2)[0].Trim();
         return file;
     }
+
+    // Explorer's own system icons duplicate Graphite's dock controls.
+    internal static bool IsExplorerIcon(string path) =>
+        Path.GetFileNameWithoutExtension(path).Equals("explorer", StringComparison.OrdinalIgnoreCase);
 
     internal enum Source { Live, Running, Saved }
 
@@ -131,6 +139,7 @@ internal static class TrayCatalog
         {
             using var key = root.OpenSubKey(id);
             if (key?.GetValue("ExecutablePath") is not string path ||
+                IsExplorerIcon(path) ||
                 (runningOnly && !running.Contains(Path.GetFileNameWithoutExtension(path)))) continue;
             var tip = (key.GetValue("InitialTooltip") as string ?? "").Trim();
             if (!seen.Add((path, tip))) continue;

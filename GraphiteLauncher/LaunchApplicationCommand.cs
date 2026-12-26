@@ -28,6 +28,11 @@ internal sealed partial class LaunchApplicationCommand : InvokableCommand
     {
         try
         {
+            if (_entry.Kind == "editor")
+            {
+                _ = Editor.Desktop.Dispatcher.InvokeAsync(() => Editor.LauncherWindow.Open(_store.FilePath, false));
+                return CommandResult.Dismiss();
+            }
             if (_entry.Kind == "palette")
             {
                 Bands.BandCommand.Open("x-cmdpal://");

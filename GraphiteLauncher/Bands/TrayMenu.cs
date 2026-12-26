@@ -7,16 +7,15 @@ namespace GraphiteLauncher.Bands;
 
 internal static class TrayMenu
 {
-    private const string Toggle = @"Local\Graphite.TaskbarHider.Toggle";
-
-    internal static void Open() => _ = Desktop.Dispatcher.InvokeAsync(TrayWindow.Open);
+    internal static void Open(bool autoStart, Func<bool> toggleTaskbar) =>
+        _ = Desktop.Dispatcher.InvokeAsync(() => TrayWindow.Open(autoStart, toggleTaskbar));
 
     // An explicit user-requested pause remains available, but icon actions never reveal the taskbar.
     internal static bool ToggleTaskbar()
     {
         try
         {
-            using var request = EventWaitHandle.OpenExisting(Toggle);
+            using var request = EventWaitHandle.OpenExisting(TaskbarHiderService.LegacyToggle);
             return request.Set();
         }
         catch (WaitHandleCannotBeOpenedException) { return false; }

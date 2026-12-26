@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.IO;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -29,7 +30,26 @@ internal static class GraphiteIcons
         key => Desktop.Dispatcher.Invoke(() => Render(key)));
 
     internal static IconInfo Clock(DateTime local) =>
-        DockIconFile.Create(Desktop.Dispatcher.Invoke(() => Render("clock", local)), "\uE823");
+        DockIconFile.Create(Desktop.Dispatcher.Invoke(() => Render("digital-clock", local)), "\uE823");
+
+    internal static IconInfo CompactBattery(string glyph) => DockIconFile.Create(Cache.GetOrAdd("compact:" + glyph, _ =>
+    {
+        var source = Image(glyph);
+        var pixels = new byte[96 * 96 * 4];
+        source.CopyPixels(pixels, 96 * 4, 0);
+        int right = 0;
+        for (int y = 0; y < 96; y++)
+            for (int x = 0; x < 96; x++)
+                if (pixels[(y * 96 + x) * 4 + 3] > 0) right = Math.Max(right, x);
+        int shift = Math.Max(0, 94 - right);
+        if (shift == 0) return source;
+        var shifted = new byte[pixels.Length];
+        for (int y = 0; y < 96; y++)
+            Buffer.BlockCopy(pixels, y * 384, shifted, y * 384 + shift * 4, (96 - shift) * 4);
+        var result = BitmapSource.Create(96, 96, 96, 96, PixelFormats.Pbgra32, null, shifted, 384);
+        result.Freeze();
+        return result;
+    }));
 
     // Coordinates are in a 24-unit square. The transport glyphs have extra optical padding.
     internal static BitmapSource Render(string name, DateTime time = default)
@@ -81,7 +101,7 @@ internal static class GraphiteIcons
                     }
                     break;
                 case "music": Draw("M9 17V6L20 4V15M9 9L20 7M9 17A3.2 2.6 0 1 1 8.99 16.9M20 15A3.2 2.6 0 1 1 19.99 14.9"); break;
-                case "tray": Draw("M5 15.5L12 8.5L19 15.5"); break;
+                case "tray": Draw("M5 8.5L12 15.5L19 8.5"); break;
                 case "wifi": Draw("M2 8Q12 0 22 8M5.5 12Q12 6.6 18.5 12M9 15.7Q12 13 15 15.7"); dc.DrawEllipse(ink, null, new Point(12, 19), 1.4, 1.4); break;
                 case "bluetooth": Draw("M6 7L17.5 16.5L12 21V3L17.5 7.5L6 17"); break;
                 case "mouse": dc.DrawRoundedRectangle(null, pen, new Rect(5, 2, 14, 20), 7, 7); Draw("M12 6V9"); break;
@@ -91,6 +111,7 @@ internal static class GraphiteIcons
                     Draw("M8 15H16");
                     for (int x = 6; x <= 18; x += 4) Draw($"M{x} 9V9.2M{x} 12V12.2");
                     break;
+                case "mic": Draw("M9 3Q12 1 15 3V12Q15 15 12 15Q9 15 9 12ZM5 11V12A7 7 0 0 0 19 12V11M12 19V22M9 22H15"); break;
                 case "headphones": Draw("M3 15V11A9 9 0 0 1 21 11V15M3 13H6Q8 13 8 15V18Q8 20 6 20H5Q3 20 3 18ZM21 13H18Q16 13 16 15V18Q16 20 18 20H19Q21 20 21 18Z"); break;
                 case "bell": Draw("M5.5 10A6.5 6.5 0 0 1 18.5 10Q18.5 14 20.5 16Q21.5 18 18 18H6Q2.5 18 3.5 16Q5.5 14 5.5 10M10 21Q12 22.6 14 21"); break;
                 case "battery": dc.DrawRoundedRectangle(null, pen, new Rect(1.5, 6.5, 18, 11), 3, 3); Draw("M22.5 10.5V13.5"); break;
@@ -100,6 +121,23 @@ internal static class GraphiteIcons
                         new Point(12 + length * Math.Sin(angle), 12 - length * Math.Cos(angle)));
                     Hand((time.Hour + time.Minute / 60d) * Math.PI / 6, 4.7);
                     Hand(time.Minute * Math.PI / 30, 7.3);
+                    break;
+                case "digital-clock":
+                    // Fit the actual glyph outlines rather than font line metrics:
+                    // this uses nearly the whole square Dock slot without padding.
+                    var typeface = new Typeface(new FontFamily("Bahnschrift"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Condensed);
+                    var digits = new FormattedText(time.ToString("HH:mm", CultureInfo.InvariantCulture),
+                        CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 20, ink, 1);
+                    var outline = digits.BuildGeometry(new Point(0, 0));
+                    var bounds = outline.Bounds;
+                    double sx = 23.4 / bounds.Width;
+                    double sy = Math.Min(12.5 / bounds.Height, sx * 1.55);
+                    dc.PushTransform(new TranslateTransform((24 - bounds.Width * sx) / 2 - bounds.X * sx,
+                        (24 - bounds.Height * sy) / 2 - bounds.Y * sy));
+                    dc.PushTransform(new ScaleTransform(sx, sy));
+                    dc.DrawGeometry(ink, null, outline);
+                    dc.Pop();
+                    dc.Pop();
                     break;
                 case "browser": dc.DrawEllipse(null, pen, new Point(12, 12), 10, 10); dc.DrawEllipse(null, pen, new Point(12, 12), 4.6, 10); Draw("M2 12H22"); break;
                 default: dc.DrawRoundedRectangle(null, pen, new Rect(3, 3, 18, 18), 5, 5); Draw("M8 12H16M12 8V16"); break;
@@ -112,3 +150,4 @@ internal static class GraphiteIcons
         return bitmap;
     }
 }
+
