@@ -26,7 +26,7 @@ try {
     if ($package.Identity.Name -cne 'AbhirajSingh.GraphiteLauncherforDock' -or
         $package.Identity.Publisher -cne 'CN=D78BB662-D01D-4123-AFF4-5B63BCE24B49' -or
         $package.Properties.PublisherDisplayName -cne 'Abhiraj Singh' -or
-        $package.Properties.DisplayName -cne "Graphite Launcher 'for Dock'" -or
+        $package.Properties.DisplayName -cne "Graphite Launcher (for Dock)" -or
         $package.Identity.Version -cne $version -or $package.Identity.ProcessorArchitecture -ne 'x64' -or
         $archive.GetEntry('AppxSignature.p7x')) {
         throw 'Unexpected package identity, display name, publisher, version, architecture or signature. No file was staged.'
