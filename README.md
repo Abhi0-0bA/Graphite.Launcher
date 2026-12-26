@@ -99,6 +99,16 @@ dotnet build GraphiteLauncher/GraphiteLauncher.csproj -c Debug -p:Platform=x64 -
 
 The local development MSIX is unsigned. Use Visual Studio Deploy for development. Distribution requires a trusted signing certificate matching the publisher in Package.appxmanifest. Keep signing keys out of Git. A warning about missing mspdbcmf.exe means the optional symbols package is unavailable.
 
+### Microsoft Store package
+
+The Store build uses the opt-in `GraphiteStoreBuild` property and `Package.Store.appxmanifest`, containing the reserved Store product identity. Build the unsigned x64 MSIX for Partner Center:
+
+```powershell
+dotnet build GraphiteLauncher/GraphiteLauncher.csproj -c Release -p:Platform=x64 -p:GraphiteStoreBuild=true -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=false -p:AppxBundle=Never -p:UapAppxPackageBuildMode=SideloadOnly
+```
+
+Upload the MSIX from `GraphiteLauncher/AppPackages/Store/` to Partner Center. Microsoft handles Store signing after certification. Keep both manifest versions and extension registrations in sync before future releases. Store and development packages have different identities; back up configuration through profile presets before switching, and avoid running both providers side by side.
+
 ## Configuration
 
 The local launchers.json file is also accessible from **Graphite Launcher â†’ Edit launchers**. The editor checks for concurrent changes before replacing the file. The first upgrade from version 1 inserts the Command Palette shortcut and replaces only the original Spotify and ChatGPT placeholders. Version 2 preserves removals. Version 3 adds optional `media` and `systemInfo` arrays. Missing lists use the default controls. An empty list stays empty. Built-in items use kind `control`, an action target such as `media.toggle`, and an empty `iconPath` for automatic artwork. Optional `showLabel` controls the name or live value. Each launcher ID stays the same through renames and reordering.

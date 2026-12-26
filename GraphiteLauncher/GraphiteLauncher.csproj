@@ -34,6 +34,15 @@
     <Manifest Include="$(ApplicationManifest)" />
   </ItemGroup>
 
+  <!-- Opt-in Store identity. Sideloaded development and GitHub builds keep their identity. -->
+  <ItemGroup Condition="'$(GraphiteStoreBuild)' == 'true'">
+    <AppxManifest Include="Package.Store.appxmanifest" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(GraphiteStoreBuild)' == 'true'">
+    <AppxPackageDir>$(MSBuildProjectDirectory)\AppPackages\Store\</AppxPackageDir>
+    <AppxPackageSigningEnabled>false</AppxPackageSigningEnabled>
+  </PropertyGroup>
+
   <!--
     Defining the "Msix" ProjectCapability here allows the Single-project MSIX Packaging
     Tools extension to be activated for this project even if the Windows App SDK Nuget
