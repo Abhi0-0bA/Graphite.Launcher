@@ -12,7 +12,7 @@ using Microsoft.Win32;
 
 namespace GraphiteLauncher.Services;
 
-internal sealed record TrayEntry(string Name, string Tip, string Path, ImageSource? Icon)
+internal sealed record TrayEntry(string Name, string Tip, string Path, ImageSource? Icon, string? LiveId = null)
 {
     public string Label => Name;
     public ImageSource? Artwork => Icon;

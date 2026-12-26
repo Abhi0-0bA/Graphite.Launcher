@@ -165,9 +165,7 @@ internal static class DesktopChecks
         if (tray.Rows.SelectedIndex != 1) throw new InvalidDataException("Tray navigation");
         tray.Search.Text = " ASSISt ";
         if (!ReferenceEquals(tray.Rows.SelectedItem, items[1]) || tray.Rows.Items.Count != 1 ||
-            TrayMenu.Match(items[1], ["Music", "Assistant"]) != 1 ||
-            TrayMenu.Match(items[0], ["Music", "Music"]) != -1 ||
-            TrayMenu.Match(items[0], ["Music backup"]) != -1) throw new InvalidDataException("Tray matching");
+            tray.MenuAction.IsEnabled) throw new InvalidDataException("Tray matching or snapshot menu guard");
         tray.Search.Text = "missing";
         if (tray.MenuAction.IsEnabled || tray.OpenAction.IsEnabled) throw new InvalidDataException("Empty tray actions");
         tray.Search.Text = "";
@@ -188,7 +186,13 @@ internal static class DesktopChecks
             encoder.Save(output);
         }
         tray.Close();
-        Console.WriteLine("PASS: Tray window search, tooltip match, empty state and ambiguous action guard.");
+        var source = BitmapSource.Create(1, 1, 96, 96, PixelFormats.Bgra32, null, new byte[] { 12, 100, 240, 120 }, 4);
+        var gray = ManagedTraySession.Grayscale(source);
+        var pixel = new byte[4];
+        gray.CopyPixels(pixel, 4, 0);
+        if (pixel[0] != pixel[1] || pixel[1] != pixel[2] || pixel[3] != 120)
+            throw new InvalidDataException("Tray monochrome conversion must preserve alpha");
+        Console.WriteLine("PASS: Tray search, snapshot menu guard, empty state and monochrome alpha.");
     }
 
     private static void CheckEditor()

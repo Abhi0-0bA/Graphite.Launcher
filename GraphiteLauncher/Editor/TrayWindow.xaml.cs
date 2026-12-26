@@ -6,25 +6,30 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Threading;
 using GraphiteLauncher.Bands;
 using GraphiteLauncher.Services;
 
 namespace GraphiteLauncher.Editor;
 
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "The Closed event and explicit stop release the optional live tray session.")]
 internal sealed partial class TrayWindow : Window
 {
     private static TrayWindow? _active;
     private TrayEntry[] _entries = [];
     private bool _busy;
     private int _generation;
+    private ManagedTraySession? _live;
+    private readonly DispatcherTimer _liveRefresh = new() { Interval = TimeSpan.FromSeconds(1) };
 
     internal TrayWindow()
     {
         InitializeComponent();
         PreviewKeyDown += OnKey;
         ContentRendered += FirstRender;
-        Deactivated += (_, _) => { if (!_busy && IsVisible) Close(); };
-        Closed += (_, _) => { _generation++; if (_active == this) _active = null; };
+        Deactivated += (_, _) => { if (!_busy && _live is null && IsVisible) Close(); };
+        _liveRefresh.Tick += (_, _) => RefreshLive();
+        Closed += (_, _) => { _generation++; StopLive(); if (_active == this) _active = null; };
     }
 
     private void FirstRender(object? sender, EventArgs e)
@@ -42,6 +47,12 @@ internal sealed partial class TrayWindow : Window
         _active = window;
         window.Position();
         window.Show();
+    }
+
+    internal static void CloseActive()
+    {
+        if (System.Threading.Volatile.Read(ref _active) is not null)
+            Desktop.Dispatcher.Invoke(() => _active?.Close());
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -76,6 +87,7 @@ internal sealed partial class TrayWindow : Window
 
     private async void Refresh(object sender, RoutedEventArgs e)
     {
+        if (_live is not null) { RefreshLive(); return; }
         int current = ++_generation;
         Status.Text = "Refreshing…";
         try
@@ -87,7 +99,7 @@ internal sealed partial class TrayWindow : Window
             {
                 TrayCatalog.Source.Running => "Running apps with saved tray icons",
                 TrayCatalog.Source.Saved => "Saved icons only. Some apps may be offline.",
-                _ => "Enter to open   ·   Right-click for menu   ·   Esc to close",
+                _ => "Snapshot only. Start live tray for native icon actions.",
             };
         }
         catch (Exception)
@@ -95,6 +107,62 @@ internal sealed partial class TrayWindow : Window
             if (_generation != current) return;
             Display([]);
             Status.Text = "Windows could not read the tray. Press F5 to retry.";
+        }
+    }
+
+    private void ToggleLive(object sender, RoutedEventArgs e)
+    {
+        if (_live is not null)
+        {
+            StopLive();
+            Refresh(sender, e);
+            return;
+        }
+        _generation++;
+        try
+        {
+            _live = new ManagedTraySession();
+            LiveAction.Content = "Stop live tray";
+            OriginalColors.IsEnabled = true;
+            _liveRefresh.Start();
+            RefreshLive();
+        }
+        catch (Exception ex)
+        {
+            StopLive();
+            Display([]);
+            Status.Text = "ManagedShell unavailable: " + ex.Message;
+        }
+    }
+
+    private void StopLive()
+    {
+        _liveRefresh.Stop();
+        var session = _live;
+        _live = null;
+        try { session?.Dispose(); }
+        catch (Exception) { /* Closing should not leave the Graphite window open. */ }
+        LiveAction.Content = "Start experimental live tray";
+        OriginalColors.IsEnabled = false;
+    }
+
+    private void ChangeColors(object sender, RoutedEventArgs e) => RefreshLive();
+
+    private void RefreshLive()
+    {
+        if (_live is null) return;
+        try
+        {
+            var entries = _live.Read(OriginalColors.IsChecked == true);
+            if (!_entries.SequenceEqual(entries)) Display(entries);
+            Status.Text = entries.Length == 0 ? "Waiting for apps to register their tray icons…" :
+                "Experimental live tray · Right-click for app menu · Esc to stop";
+        }
+        catch (Exception ex)
+        {
+            StopLive();
+            Display([]);
+            Status.Text = "Live tray stopped: " + ex.Message;
         }
     }
 
@@ -106,15 +174,19 @@ internal sealed partial class TrayWindow : Window
 
     private void Filter(object sender, RoutedEventArgs e)
     {
+        var selected = Rows.SelectedItem as TrayEntry;
         var query = Search.Text.Trim();
         Hint.Visibility = Search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         var items = _entries.Where(x => x.Matches(query)).ToArray();
         Rows.ItemsSource = items;
-        Rows.SelectedIndex = items.Length == 0 ? -1 : 0;
-        if (items.Length > 0) Rows.ScrollIntoView(items[0]);
+        var previous = selected is null ? -1 : Array.FindIndex(items, x => selected.LiveId is not null
+            ? x.LiveId == selected.LiveId : x == selected);
+        Rows.SelectedIndex = items.Length == 0 ? -1 : Math.Max(previous, 0);
+        if (items.Length > 0) Rows.ScrollIntoView(Rows.SelectedItem);
         Empty.Visibility = items.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         Empty.Text = query.Length == 0 ? "No tray icons found. Check that Explorer is running and press F5." : "No matching icons";
-        MenuAction.IsEnabled = OpenAction.IsEnabled = items.Length != 0;
+        MenuAction.IsEnabled = items.Length != 0 && _live is not null;
+        OpenAction.IsEnabled = items.Length != 0;
     }
 
     internal void MoveSelection(int delta)
@@ -159,6 +231,16 @@ internal sealed partial class TrayWindow : Window
     private async void Run(bool menu)
     {
         if (_busy || Rows.SelectedItem is not TrayEntry entry) return;
+        if (_live is not null)
+        {
+            try
+            {
+                if (!_live.Invoke(entry, menu)) Status.Text = "Icon no longer available. Refresh with F5.";
+            }
+            catch (Exception ex) { Status.Text = "Icon action failed: " + ex.Message; }
+            return;
+        }
+        if (menu) { Status.Text = "Start experimental live tray for original app menus."; return; }
         _generation++;
         _busy = true;
         Hide();
@@ -167,7 +249,7 @@ internal sealed partial class TrayWindow : Window
         catch (Exception) { opened = false; }
         _busy = false;
         if (opened) { Close(); return; }
-        Status.Text = "Windows couldn’t reach this icon. Pause the taskbar hider, then refresh with F5.";
+        Status.Text = "No existing app window found. Start experimental live tray for direct icon actions.";
         Show();
         Activate();
         Search.Focus();

@@ -22,13 +22,15 @@ Graphite uses Windows APIs for these bands. Media Controls, System Center and Pa
 
 ### Search the tray
 
-In **System Info**, add **System tray** and save. Existing tray shortcuts keep the same ID. Click the chevron to open Graphite's searchable list. Type a name or tooltip, use the arrow keys to select, and press Enter or double-click to open. Right-click or press Shift+F10 for the app's menu. F5 refreshes the list and Esc closes it.
+In **System Info**, add **System tray** and save. Existing tray shortcuts keep the same ID. Click the chevron to open Graphite's searchable list. Type a name or tooltip, use the arrow keys to select, and press Enter or double-click to open. F5 refreshes the list and Esc closes it.
 
 The list does not require a visible taskbar. Graphite requests a snapshot of Explorer's active icons through the optional, undocumented ITrayNotify interface. If unavailable, it matches running programs to the current user's saved notification icons. If no processes match, it labels the list as saved icons, which can include inactive apps. Graphite never runs executables from the notification icon cache.
 
-Native actions still depend on Explorer exposing a matching button through Windows UI Automation. Graphite checks for a unique exact tooltip or name before invoking a button. If unavailable, Open can bring forward an existing app window. A context menu requires a reachable, focusable icon and app support. Check **Settings → Personalization → Taskbar → Other system tray icons → Hidden icon menu** and test with taskbar hiding paused.
+**Experimental live tray:** Click **Start experimental live tray** to initialize the ManagedShell 0.0.379 tray service. This is opt-in on each opening: it creates a temporary notification receiver, collects current app icons, and refreshes the list while open. Icons are monochrome by default; **Original colors** shows unmodified artwork. Enter/double-click forwards a left-click callback; right-click/Shift+F10 requests the app's own context menu. Some applications require their original taskbar or special handling and may ignore callbacks. Graphite no longer uses taskbar UI Automation or temporarily reveals the taskbar to invoke an icon. Snapshot-only mode can focus an existing window, but cannot open a native tray menu.
 
-The optional **Taskbar** button requests a five-minute pause or early resume from a compatible local TaskbarHider helper. A native icon action can also request a brief reveal when the taskbar is hidden. The helper is separate from Graphite. No changes are made to Explorer settings or System Center.
+ManagedShell is a shell replacement library, not a supported Windows notification-area API. It creates another `Shell_TrayWnd` and broadcasts `TaskbarCreated`; it may affect shell helpers that locate a taskbar by class name (including TaskbarHider). The library can temporarily change the Explorer auto-tray preference to collect icons. Stop live tray, close the flyout, or exit Graphite to dispose the receiver. Test manually on the intended Windows 11 build, especially while TaskbarHider is running, before relying on it. No shell replacement, injection, or scheduled task is installed by Graphite.
+
+The optional **Taskbar** button requests a five-minute pause or early resume from a compatible local TaskbarHider helper, only when explicitly clicked. The helper is separate from Graphite.
 
 ### Icon files
 
@@ -134,5 +136,7 @@ The Debug executable also accepts `--check-desktop` for non-interactive WPF, ico
 The Microsoft starter template comes from PowerToys commit 0aadbb8c8229ad86d92aa143fc94b909ee47d173. See LICENSE-MICROSOFT.txt, the source headers and the official guides for [extensions](https://learn.microsoft.com/windows/powertoys/command-palette/creating-an-extension) and [Dock support](https://learn.microsoft.com/windows/powertoys/command-palette/adding-dock-support).
 
 Graphite Monochrome v2 uses Lucide 0.456.0 outline icon artwork supplied by the project owner. Attribution and license are included in GraphiteLauncher/Assets/Graphite/LICENSE-LUCIDE.txt. Microsoft, PowerToys, and application names belong to their respective owners. This is an independent project, not affiliated with Microsoft.
+
+The experimental live tray uses [ManagedShell](https://github.com/cairoshell/ManagedShell), version 0.0.379, by the ManagedShell contributors under Apache-2.0; see GraphiteLauncher/Assets/Graphite/LICENSE-MANAGEDSHELL.txt.
 
 Brand paths for Spotify, OpenAI, Claude, YouTube, Chrome and Firefox come from [Simple Icons v13.21.0](https://github.com/simple-icons/simple-icons/tree/13.21.0/icons) under [CC0-1.0](https://github.com/simple-icons/simple-icons/blob/13.21.0/LICENSE.md). The respective owners retain their trademark rights. The monochrome marks identify launch targets and playback sources.

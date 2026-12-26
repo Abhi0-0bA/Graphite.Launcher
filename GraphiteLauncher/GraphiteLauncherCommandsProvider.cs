@@ -98,6 +98,7 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
     public override ICommandItem[] GetDockBands() => [_band, _media.Band, _system.Band];
     public override void Dispose()
     {
+        TrayWindow.CloseActive();
         _watcher?.Dispose();
         _reloadTimer.Dispose();
         _interaction.Dispose();
