@@ -11,11 +11,8 @@ internal sealed record LauncherConfiguration(int Version, List<LauncherEntry> La
     List<LauncherEntry>? Media = null, List<LauncherEntry>? SystemInfo = null,
     bool LiveTrayEnabled = false, bool HideTaskbar = false, AppearanceSettings? Appearance = null, Dictionary<string, SenderRule>? Senders = null, bool EditorShortcutConfigured = false,
     bool CloseToTray = true, HotkeySettings? Hotkeys = null, bool RunningApps = false,
-    bool HardwareAcceleration = true, WidgetSettings? Widgets = null);
-
-internal sealed record WidgetSettings(bool Media = false, bool Visualizer = false, bool Game = false,
-    bool Cluster = false, int MediaSize = 100, int GameSize = 100, int ClusterSize = 100,
-    string[]? Shortcuts = null);
+    // Earlier versions saved hardwareAcceleration=true even without explicit consent.
+    [property: JsonPropertyName("preferHardwareRendering")] bool HardwareAcceleration = false);
 
 internal sealed record HotkeySettings(bool Enabled = false, string WinKey = "Palette",
     string WinE = "Files", string CustomPath = "");

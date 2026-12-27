@@ -16,10 +16,14 @@ internal sealed record RunningWindow(nint Handle, uint Pid, string Caption, stri
 
 internal static unsafe partial class WindowFocus
 {
-    internal static List<RunningWindow> Windows()
+    private sealed record Scan(List<RunningWindow> Windows, Dictionary<uint, (string Path, string AppId)> Processes);
+
+    internal static List<RunningWindow> Windows() => Windows([]);
+
+    internal static List<RunningWindow> Windows(Dictionary<uint, (string Path, string AppId)> processes)
     {
         var windows = new List<RunningWindow>();
-        var state = GCHandle.Alloc(windows);
+        var state = GCHandle.Alloc(new Scan(windows, processes));
         try { _ = EnumWindows(&VisitRunning, GCHandle.ToIntPtr(state)); }
         finally { state.Free(); }
         return windows;
@@ -35,23 +39,28 @@ internal static unsafe partial class WindowFocus
                 (DwmGetWindowAttribute(hwnd, 14, out var cloaked, 4) == 0 && cloaked != 0)) return 1;
             GetWindowThreadProcessId(hwnd, out uint pid);
             if (pid == Environment.ProcessId || !IsAppWindow(hwnd)) return 1;
-            var process = OpenProcess(0x1000, 0, pid);
-            if (process == 0) return 1;
-            try
+            var scan = (Scan)GCHandle.FromIntPtr(context).Target!;
+            char* buffer = stackalloc char[2048];
+            if (!scan.Processes.TryGetValue(pid, out var info))
             {
-                char* buffer = stackalloc char[2048];
-                uint length = 2048;
-                if (QueryFullProcessImageNameW(process, 0, buffer, ref length) == 0) return 1;
-                var path = new string(buffer, 0, (int)length);
-                if (Path.GetFileName(path).Equals("Microsoft.CmdPal.UI.exe", StringComparison.OrdinalIgnoreCase)) return 1;
-                length = 2048;
-                string appId = GetApplicationUserModelId(process, ref length, buffer) == 0 && length > 1
-                    ? new string(buffer, 0, (int)length - 1) : "";
-                int count = GetWindowTextW(hwnd, buffer, 2048);
-                if (count > 0)
-                    ((List<RunningWindow>)GCHandle.FromIntPtr(context).Target!).Add(new(hwnd, pid, new string(buffer, 0, count), path, appId));
+                var process = OpenProcess(0x1000, 0, pid);
+                if (process == 0) return 1;
+                try
+                {
+                    uint length = 2048;
+                    if (QueryFullProcessImageNameW(process, 0, buffer, ref length) == 0) return 1;
+                    string path = new(buffer, 0, (int)length);
+                    length = 2048;
+                    string appId = GetApplicationUserModelId(process, ref length, buffer) == 0 && length > 1
+                        ? new string(buffer, 0, (int)length - 1) : "";
+                    scan.Processes[pid] = info = (path, appId);
+                }
+                finally { _ = CloseHandle(process); }
             }
-            finally { _ = CloseHandle(process); }
+            if (Path.GetFileName(info.Path.AsSpan()).Equals("Microsoft.CmdPal.UI.exe", StringComparison.OrdinalIgnoreCase)) return 1;
+            int count = GetWindowTextW(hwnd, buffer, 2048);
+            if (count > 0)
+                scan.Windows.Add(new(hwnd, pid, new string(buffer, 0, count), info.Path, info.AppId));
         }
         catch (Exception) { }
         return 1;

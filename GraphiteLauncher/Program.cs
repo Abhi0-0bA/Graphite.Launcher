@@ -18,6 +18,8 @@ public class Program
     [MTAThread]
     public static void Main(string[] args)
     {
+        // Establish the CPU path before the UI dispatcher or any WPF surfaces start.
+        Rendering.Apply(false);
 #if DEBUG
         if (args is ["--check-features"])
         {

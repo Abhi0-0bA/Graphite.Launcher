@@ -96,9 +96,9 @@
                 </StackPanel>
                 <TextBlock Text="Dock" Style="{StaticResource NavGroup}"/>
                 <RadioButton x:Name="MainTab" Tag="&#xE71D;" GroupName="GraphiteNavigation" Style="{StaticResource Tab}" Content="Main Applications" Checked="SwitchTab"/>
+                <RadioButton x:Name="RunningTab" Tag="&#xE7C4;" GroupName="GraphiteNavigation" Style="{StaticResource Tab}" Content="Running Applications" Checked="SwitchTab"/>
                 <RadioButton x:Name="SystemTab" Tag="&#xE7F4;" GroupName="GraphiteNavigation" Style="{StaticResource Tab}" Content="System Band" Checked="SwitchTab"/>
                 <RadioButton x:Name="MediaTab" Tag="&#xE8D6;" GroupName="GraphiteNavigation" Style="{StaticResource Tab}" Content="Media Controls" Checked="SwitchTab"/>
-                <RadioButton x:Name="WidgetsTab" Tag="&#xECA5;" GroupName="GraphiteNavigation" Style="{StaticResource Tab}" Content="Widgets" Checked="SwitchTab"/>
                 <TextBlock Text="Personalization" Style="{StaticResource NavGroup}"/>
                 <RadioButton x:Name="AppearanceTab" Tag="&#xE771;" GroupName="GraphiteNavigation" Style="{StaticResource Tab}" Content="Appearance" Checked="SwitchTab"/>
                 <RadioButton x:Name="ThemesTab" Tag="&#xE790;" GroupName="GraphiteNavigation" Style="{StaticResource Tab}" Content="Themes" Checked="SwitchTab"/>
@@ -245,12 +245,45 @@
                         </StackPanel>
                     </Border>
                 </StackPanel>
+                <StackPanel x:Name="RunningPage" Visibility="Collapsed">
+                    <Border Style="{StaticResource Surface}">
+                        <DockPanel>
+                            <CheckBox x:Name="RunningSwitch" DockPanel.Dock="Right" Style="{StaticResource FeatureSwitch}"
+                                      Click="FeatureChanged" AutomationProperties.Name="Track open windows" Margin="14,0,0,0"/>
+                            <StackPanel>
+                                <TextBlock Text="Track open windows" FontSize="16" FontWeight="SemiBold"/>
+                                <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap"
+                                           Text="Show an icon for each open window, including minimized windows. Turn this off to stop scanning."/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource Surface}">
+                        <StackPanel>
+                            <TextBlock Text="Add the band to your Dock" FontSize="16" FontWeight="SemiBold"/>
+                            <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap"
+                                       Text="Save changes, then right-click the Dock background and choose Edit Dock. Select + in any section, add Graphite Launcher: Running Applications and save the layout."/>
+                            <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap"
+                                       Text="Click an icon to bring its window forward. Right-click to pin it to Main Applications or close the window."/>
+                            <Button Content="Open Dock settings" HorizontalAlignment="Left" Click="OpenDockSettings" Margin="0,12,0,0"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Surface}" x:Name="RunningPreview" Visibility="Collapsed">
+                        <StackPanel>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Refresh" Click="RefreshRunning"/>
+                                <TextBlock x:Name="RunningCount" Text="Open windows" VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold"/>
+                            </DockPanel>
+                            <ItemsControl x:Name="RunningRows" Margin="0,8,0,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Caption}" ToolTip="{Binding Caption}" TextTrimming="CharacterEllipsis" Margin="0,5" Foreground="#D8DBDF"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
                 <StackPanel x:Name="GeneralPage">
-                    <Border Style="{StaticResource Surface}"><DockPanel>
-                        <CheckBox x:Name="RunningSwitch" DockPanel.Dock="Right" Style="{StaticResource FeatureSwitch}" Click="FeatureChanged" AutomationProperties.Name="Running Applications"/>
-                        <StackPanel><TextBlock Text="Running Applications" FontSize="16" FontWeight="SemiBold"/>
-                        <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Text="Save, then add this band in Edit Dock. Right-click a window for actions."/></StackPanel>
-                    </DockPanel></Border>
                     <Border Style="{StaticResource Surface}">
                         <StackPanel>
                             <DockPanel>
@@ -385,7 +418,7 @@
                                 <TextBlock Text="Pause Graphite banners without clearing notifications. Applies immediately." FontSize="12" Foreground="#B9BDC5" TextWrapping="Wrap"/>
                             </StackPanel>
                         </DockPanel>
-                        <TextBlock Text="Lock screen previews currently use Windows notifications. Graphite's custom banners and filters apply only on the desktop. A Graphite lock screen widget is not installed." Foreground="#B9BDC5" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                        <TextBlock Text="Lock screen previews currently use Windows notifications. Graphite's custom banners and filters apply only on the desktop." Foreground="#B9BDC5" TextWrapping="Wrap" Margin="0,10,0,0"/>
                         <Button Content="Open lock screen settings" HorizontalAlignment="Right" Margin="0,10,0,0" Click="WindowsLockScreen"/>
                         <TextBlock Text="To avoid duplicate banners, choose an app in Windows Settings and turn off Show notification banners. Keep notification center delivery on so Graphite can still read it." Foreground="#B9BDC5" TextWrapping="Wrap" Margin="0,14,0,0"/>
                         <Button Content="Turn off Windows banners in Settings ↗" HorizontalAlignment="Left" Margin="0,10,0,0" Click="WindowsNotifications"/>
@@ -405,12 +438,11 @@
                 <StackPanel x:Name="SenderRows"/>
                 <Button x:Name="MoreSenders" Content="Show more apps" Click="ShowMoreSenders" Visibility="Collapsed" Margin="0,8"/>
                 </StackPanel>
-                <StackPanel x:Name="WidgetsPage"/>
                 <StackPanel x:Name="ExperimentalPage">
                     <Border Style="{StaticResource Surface}"><DockPanel>
                         <CheckBox x:Name="HardwareSwitch" DockPanel.Dock="Right" Style="{StaticResource FeatureSwitch}" Click="FeatureChanged" AutomationProperties.Name="Hardware acceleration"/>
                         <StackPanel><TextBlock Text="Hardware acceleration" FontSize="16" FontWeight="SemiBold"/>
-                        <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Text="Use the GPU where WPF supports it. Turn off to force software rendering in Graphite."/></StackPanel>
+                        <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Text="Graphite uses software rendering by default. Enable this to let WPF use the GPU when available."/></StackPanel>
                     </DockPanel></Border>
                 <TextBlock Text="Experimental features" FontSize="16" FontWeight="SemiBold" Margin="0,8,0,10"/>
                 <Border Background="#222326" CornerRadius="12" Padding="20,16">

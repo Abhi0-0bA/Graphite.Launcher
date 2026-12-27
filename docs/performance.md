@@ -4,6 +4,12 @@ Graphite's own flyouts use elapsed-time WPF animations: 160 ms opening, 110 ms c
 
 PowerToys owns the Dock renderer. WPF, Desktop Window Manager, display drivers, display mode and available GPU resources determine actual presentation cadence. A 120/144/240/360 Hz mode is supported as an animation request, not a guaranteed measured frame rate.
 
+## Software rendering
+
+Graphite selects WPF software rendering before the first UI surface is created. The GPU preference is opt-in. The editor keeps a bounded cache of file-backed previews and updates only the affected icon or label when editing. During a transition, panels up to 1.5 million physical pixels can use a temporary bitmap cache. It is released when the animation finishes. Larger surfaces avoid that extra allocation.
+
+Running Applications remains in the catalog even when disabled. Tracking starts only after enabling and saving. Each scan resolves the executable and app identity once per process, even for multiple windows.
+
 ## Work reduction
 
 - Retain unchanged quick-panel row visuals, scroll position and controls; show the shell before loading data.

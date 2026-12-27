@@ -38,11 +38,6 @@ internal sealed partial class MediaBand : IDisposable
     private string _volumeIcon = "volume";
     internal WrappedDockItem Band { get; }
 
-    private volatile string _nowPlaying = "No media";
-    internal string NowPlaying => _nowPlaying;
-    internal bool Playing => _playing == true;
-    internal void TogglePlayback() => _ = ToggleAsync();
-
     internal MediaBand()
     {
         _toggle = Button("media.toggle", "Play or pause", "play", () => _ = ToggleAsync());
@@ -242,7 +237,6 @@ internal sealed partial class MediaBand : IDisposable
             {
                 if (_disposed || session != _observed) return;
                 var subtitle = string.IsNullOrWhiteSpace(metadata?.Artist) ? title : $"{title} — {metadata.Artist}";
-                _nowPlaying = subtitle;
                 if (_track.Subtitle != subtitle) _track.Subtitle = subtitle;
                 var indices = StringInfo.ParseCombiningCharacters(title);
                 _layout.Value(_track, indices.Length > 24 ? title[..indices[23]] + "…" : title);

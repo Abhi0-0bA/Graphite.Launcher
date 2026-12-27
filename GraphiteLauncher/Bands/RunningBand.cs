@@ -22,7 +22,7 @@ internal sealed class RunningBand : IDisposable
     private readonly string _path;
     private int _busy;
     private volatile bool _enabled;
-    internal bool Enabled => _enabled;
+    private readonly Dictionary<uint, (string Path, string AppId)> _processes = [];
     internal WrappedDockItem Band { get; } = new([], "org.graphite.launcher.running", "Graphite Launcher: Running Applications")
         { Icon = GraphiteIcons.For("graphite:app") };
 
@@ -48,7 +48,9 @@ internal sealed class RunningBand : IDisposable
         if (!_enabled || Interlocked.Exchange(ref _busy, 1) != 0) return;
         try
         {
-            var windows = WindowFocus.Windows();
+            // One lookup per process per scan, including multi-window browsers.
+            _processes.Clear();
+            var windows = WindowFocus.Windows(_processes);
             lock (_gate)
             {
                 if (!_enabled) return;
@@ -69,7 +71,7 @@ internal sealed class RunningBand : IDisposable
             }
         }
         catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); }
-        finally { Volatile.Write(ref _busy, 0); }
+        finally { _processes.Clear(); Volatile.Write(ref _busy, 0); }
     }
 
     private DockListItem Create(RunningWindow w)

@@ -26,32 +26,43 @@ internal static class DesktopChecks
         {
             var store = new ConfigurationStore(path);
             var entries = store.Load(deferDiscovery: true);
-            if (entries.Count != 5 || store.RunningApps || !store.HardwareAcceleration ||
-                store.Widgets.Media || store.Widgets.Cluster || store.Widgets.Game)
-                throw new InvalidDataException("Feature defaults");
+            if (entries.Count != 5 || store.RunningApps || store.HardwareAcceleration || !Rendering.Software)
+                throw new InvalidDataException("Software-first defaults");
+            Rendering.Apply(true);
+            if (Rendering.Software) throw new InvalidDataException("GPU opt-in");
+            Rendering.Apply(false);
             var editor = new LauncherWindow(store);
-            editor.WidgetsTab.IsChecked = true;
-            if (editor.WidgetsPage.Visibility != Visibility.Visible || editor.WidgetsPage.Children.Count != 4)
-                throw new InvalidDataException("Widget controls");
-            editor.ExperimentalTab.IsChecked = true;
-            editor.HardwareSwitch.IsChecked = false;
+            var first = editor.PreviewStrip.Children[0];
+            editor.Label.Text = "Browser shortcut";
+            if (!ReferenceEquals(first, editor.PreviewStrip.Children[0]))
+                throw new InvalidDataException("Label edit rebuilt the preview");
+            editor.RunningTab.IsChecked = true;
+            if (editor.RunningPage.Visibility != Visibility.Visible || editor.GeneralPage.Visibility == Visibility.Visible ||
+                editor.RunningSwitch.IsChecked != false || editor.LauncherPanel.Visibility != Visibility.Collapsed)
+                throw new InvalidDataException("Running Applications navigation");
             editor.RunningSwitch.IsChecked = true;
+            editor.ExperimentalTab.IsChecked = true;
+            if (editor.RunningPage.Visibility == Visibility.Visible || editor.HardwareSwitch.IsChecked != false)
+                throw new InvalidDataException("Experimental preferences");
+            editor.HardwareSwitch.IsChecked = true;
             editor.AppearanceTone.SelectedValue = "Custom";
             editor.CustomColor.Text = "#123456";
             editor.SaveButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             store.Load(deferDiscovery: true);
-            if (!store.RunningApps || store.HardwareAcceleration || store.Appearance.CustomColor != "#123456")
+            if (!store.RunningApps || !store.HardwareAcceleration || store.Appearance.CustomColor != "#123456")
                 throw new InvalidDataException(editor.Status.Text);
             editor.Close();
-            Console.WriteLine("PASS: Editor and saved widget, theme and band options.");
-            using var parent = new System.Windows.Interop.HwndSource(new System.Windows.Interop.HwndSourceParameters("Widget test")
-                { WindowStyle = 0, Width = 768, Height = 512 });
-            using var game = new DesktopTile("test", folder.FullName, parent.Handle);
-            game.Attach("Game", game.Game(), 75, 0);
-            using var cluster = new DesktopTile("test2", folder.FullName, parent.Handle);
-            cluster.Attach("Apps", DesktopTile.Apps(store, entries), 150, 1);
-            if (!game.Alive || !cluster.Alive) throw new InvalidDataException("Child window unavailable");
-            Console.WriteLine("PASS: Game and app tiles attach to a hidden test window.");
+            Console.WriteLine("PASS: Software default, GPU opt-in, preview reuse and Running Applications navigation.");
+            foreach (var tracking in new[] { false, true })
+            {
+                store.Save(new LauncherConfiguration(3, [], RunningApps: tracking, EditorShortcutConfigured: true), File.ReadAllText(path));
+                using var provider = new GraphiteLauncherCommandsProvider(path);
+                var catalog = provider.GetDockBands();
+                var band = catalog.Single(x => x.Command?.Id == "org.graphite.launcher.running");
+                if (catalog.Length != 4 || !ReferenceEquals(band, provider.GetCommandItem("org.graphite.launcher.running")))
+                    throw new InvalidDataException("Running band missing from the Dock catalog");
+            }
+            Console.WriteLine("PASS: All four bands resolve by ID with tracking off and on.");
             foreach (PanelKind kind in Enum.GetValues<PanelKind>())
             {
                 var panel = new QuickPanelWindow(kind);

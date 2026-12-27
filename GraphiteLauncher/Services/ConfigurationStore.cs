@@ -20,8 +20,7 @@ internal sealed class ConfigurationStore
         return result;
     }
     internal bool RunningApps { get; private set; }
-    internal bool HardwareAcceleration { get; private set; } = true;
-    internal WidgetSettings Widgets { get; private set; } = new();
+    internal bool HardwareAcceleration { get; private set; }
     internal List<LauncherEntry> Media { get; private set; } = [.. ControlPresets.Media];
     internal List<LauncherEntry> SystemInfo { get; private set; } = [.. ControlPresets.SystemInfo];
     internal bool CloseToTray { get; private set; } = true;
@@ -79,7 +78,6 @@ internal sealed class ConfigurationStore
             SystemInfo = config.SystemInfo ?? [.. ControlPresets.SystemInfo];
             RunningApps = config.RunningApps;
             HardwareAcceleration = config.HardwareAcceleration;
-            Widgets = config.Widgets ?? new();
             LiveTrayEnabled = config.LiveTrayEnabled;
             HideTaskbar = config.HideTaskbar;
             CloseToTray = config.CloseToTray;
@@ -111,9 +109,6 @@ internal sealed class ConfigurationStore
         ValidateList(config.Launchers, []);
         ValidateList(config.Media ?? [], ControlPresets.Media);
         ValidateList(config.SystemInfo ?? [], ControlPresets.SystemOptions);
-        if (config.Widgets is { } w && (w.MediaSize is < 75 or > 150 || w.GameSize is < 75 or > 150 ||
-            w.ClusterSize is < 75 or > 150 || w.Shortcuts?.Any(string.IsNullOrWhiteSpace) == true))
-            throw new InvalidDataException("Invalid widget settings.");
         if (config.Appearance is { } a && (a.MenuOpacity is < 65 or > 100 || a.BannerOpacity is < 65 or > 100 ||
             a.CornerRadius is < 0 or > 24 || a.BannerSeconds is < 2 or > 10 || a.Surface is not ("Graphite" or "Charcoal" or "Slate" or "Custom") ||
             a.CustomColor is not { Length: 7 } || a.CustomColor[0] != '#' || !a.CustomColor.Skip(1).All(char.IsAsciiHexDigit)))
@@ -150,6 +145,8 @@ internal sealed class ConfigurationStore
             File.Move(temp, FilePath, overwrite: expected is not null);
             CloseToTray = config.CloseToTray;
             Hotkeys = config.Hotkeys ?? new();
+            RunningApps = config.RunningApps;
+            HardwareAcceleration = config.HardwareAcceleration;
         }
         finally { File.Delete(temp); }
     }

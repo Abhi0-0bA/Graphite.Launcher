@@ -22,14 +22,17 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
     private readonly MediaBand _media = new();
     private readonly RunningBand _running;
     private readonly SystemBand _system = new();
-    private readonly ConfigurationStore _store = new(GetConfigurationPath());
+    private readonly ConfigurationStore _store;
     private readonly GraphiteLauncherPage _page;
     private readonly WrappedDockItem _band;
     private readonly ICommandItem[] _commands;
     private ListItem[] _launchers = [];
 
-    public GraphiteLauncherCommandsProvider()
+    public GraphiteLauncherCommandsProvider() : this(GetConfigurationPath()) { }
+
+    internal GraphiteLauncherCommandsProvider(string profilePath)
     {
+        _store = new ConfigurationStore(profilePath);
         _running = new RunningBand(_store.FilePath);
         DisplayName = "Graphite Launcher";
         Id = "org.graphite.launcher";
@@ -40,7 +43,7 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
         {
             _ = Desktop.Dispatcher.InvokeAsync(() => LauncherWindow.Open(_store.FilePath, modal: false));
         }) { Name = "Configure Graphite Launcher", Id = Id + ".configure", Icon = new IconInfo("\uE713") };
-        _configure = new ListItem(configure) { Title = configure.Name, Subtitle = "Edit Graphite bands, widgets and preferences" };
+        _configure = new ListItem(configure) { Title = configure.Name, Subtitle = "Edit Graphite bands and preferences" };
         _commands = [new CommandItem(_page) { Title = DisplayName }, _configure];
         bool firstRun = !File.Exists(_store.FilePath);
         Reload();
@@ -119,9 +122,7 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
             _ = Desktop.Dispatcher.InvokeAsync(() =>
             {
                 if (_disposed) return;
-                System.Windows.Media.RenderOptions.ProcessRenderMode = _store.HardwareAcceleration
-                    ? System.Windows.Interop.RenderMode.Default : System.Windows.Interop.RenderMode.SoftwareOnly;
-                DesktopWidgets.Apply(_store, entries, _media);
+                Rendering.Apply(_store.HardwareAcceleration);
                 NotificationBanners.Sync();
                 HotkeyService.Apply(_store.Hotkeys);
             });
@@ -141,8 +142,9 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
     internal void SetTaskbar(bool hidden) => _system.SetTaskbar(hidden);
 
     public override ICommandItem[] TopLevelCommands() => _commands;
-    public override ICommandItem[] GetDockBands() => _disposed ? [] : _running.Enabled
-        ? [_band, _media.Band, _system.Band, _running.Band] : [_band, _media.Band, _system.Band];
+    // The host snapshots the band catalog at discovery. Keep it stable when tracking changes.
+    public override ICommandItem[] GetDockBands() => _disposed ? [] :
+        [_band, _media.Band, _system.Band, _running.Band];
     public override void Dispose()
     {
         lock (_reloadLock)
@@ -152,7 +154,6 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
         }
         Desktop.Dispatcher.Invoke(() =>
         {
-            DesktopWidgets.Stop();
             NotificationBanners.Stop();
             HotkeyService.Stop();
             TrayWindow.CloseActive();

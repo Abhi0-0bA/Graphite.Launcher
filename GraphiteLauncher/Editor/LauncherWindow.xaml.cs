@@ -71,7 +71,6 @@ internal sealed partial class LauncherWindow : Window
         }
         editor._snapshot = after;
         editor.Rebuild(editor.Rows.SelectedIndex);
-        editor.PopulateShortcuts();
     }
 
     internal static void Pinned(string before, LauncherEntry entry)
@@ -83,7 +82,6 @@ internal sealed partial class LauncherWindow : Window
         editor._lists[0].Add(entry);
         editor._snapshot = next;
         if (editor._tab == 0) editor.Rebuild(editor.Rows.SelectedIndex);
-        editor.PopulateShortcuts();
     }
 
     internal static void CloseActive() => _active?.Close();
@@ -137,7 +135,9 @@ internal sealed partial class LauncherWindow : Window
         HideTaskbarSwitch.IsChecked = _taskbarEnabled = store.HideTaskbar;
         CloseToTraySwitch.IsChecked = _closeToTray = store.CloseToTray;
         LoadAutomation(store.Hotkeys);
-        LoadExtras(store.RunningApps, store.HardwareAcceleration, store.Widgets);
+        RunningSwitch.IsChecked = store.RunningApps;
+        HardwareSwitch.IsChecked = store.HardwareAcceleration;
+        CustomColor.TextChanged += (_, _) => { if (AppearanceTone.SelectedValue as string == "Custom") PreviewTheme(); };
         LoadAppearance(store.Appearance);
         BannerSwitch.IsChecked = BannerPreference.Read(store.FilePath);
         RefreshQuietMode();
@@ -149,6 +149,11 @@ internal sealed partial class LauncherWindow : Window
         };
         Loaded += (_, _) => _quietRefresh.Start();
         Closed += (_, _) => _quietRefresh.Stop();
+        IsVisibleChanged += (_, _) =>
+        {
+            if (!IsVisible) ClearRunningPreview();
+            else if (RunningTab.IsChecked == true) RefreshRunning(this, new RoutedEventArgs());
+        };
         Catalog.ItemsSource = new[] { new RegisteredApp("Finding installed apps…", "") };
         MainTab.IsChecked = true;
         Status.Text = "Finding installed apps…";
@@ -171,22 +176,36 @@ internal sealed partial class LauncherWindow : Window
         Status.Text = "Changes stay local and apply when you save.";
     }
 
-    private static ImageSource? PreviewFor(string value)
+    private readonly Dictionary<string, (long Stamp, long Length, BitmapSource Image)> _previews = new(StringComparer.OrdinalIgnoreCase);
+
+    private BitmapSource? PreviewFor(string value)
     {
         if (value.StartsWith(GraphiteIcons.Prefix, StringComparison.Ordinal))
             return GraphiteIcons.Image(value[GraphiteIcons.Prefix.Length..]);
         try
         {
             var path = Path.Combine(AppContext.BaseDirectory, Environment.ExpandEnvironmentVariables(value));
-            if (!File.Exists(path)) return null;
+            var info = new FileInfo(path);
+            if (!info.Exists) return null;
+            var stamp = info.LastWriteTimeUtc.Ticks;
+            if (_previews.TryGetValue(path, out var hit) && hit.Stamp == stamp && hit.Length == info.Length)
+                return hit.Image;
             using var file = File.OpenRead(path);
-            return BitmapDecoder.Create(file, BitmapCreateOptions.IgnoreImageCache,
-                BitmapCacheOption.OnLoad).Frames.OrderByDescending(f => f.Width).First();
+            // Pick a single frame close to the largest preview at high DPI.
+            var frames = BitmapDecoder.Create(file, BitmapCreateOptions.IgnoreImageCache, BitmapCacheOption.OnLoad).Frames;
+            BitmapSource image = frames.Where(f => f.PixelWidth >= 96).MinBy(f => f.PixelWidth)
+                ?? frames.MaxBy(f => f.PixelWidth)!;
+            var side = Math.Max(image.PixelWidth, image.PixelHeight);
+            if (side > 96) image = new TransformedBitmap(image, new ScaleTransform(96d / side, 96d / side));
+            image.Freeze();
+            if (_previews.Count >= 64) _previews.Clear();
+            _previews[path] = (stamp, info.Length, image);
+            return image;
         }
         catch (Exception) { return null; }
     }
 
-    private static DockPanel Row(LauncherEntry entry)
+    private DockPanel Row(LauncherEntry entry)
     {
         var panel = new DockPanel { Margin = new Thickness(3, 3, 3, 3) };
         panel.Children.Add(new Image { Width = 20, Height = 20, Source = PreviewFor(ControlPresets.Preview(entry)),
@@ -207,8 +226,9 @@ internal sealed partial class LauncherWindow : Window
         ThemesPage.Visibility = sender == ThemesTab ? Visibility.Visible : Visibility.Collapsed;
         NotificationsPage.Visibility = sender == NotificationsTab ? Visibility.Visible : Visibility.Collapsed;
         ExperimentalPage.Visibility = sender == ExperimentalTab ? Visibility.Visible : Visibility.Collapsed;
-        WidgetsPage.Visibility = sender == WidgetsTab ? Visibility.Visible : Visibility.Collapsed;
-        if (sender == WidgetsTab) PopulateShortcuts();
+        RunningPage.Visibility = sender == RunningTab ? Visibility.Visible : Visibility.Collapsed;
+        if (sender == RunningTab) RefreshRunning(sender, e);
+        else ClearRunningPreview();
         SettingsPanel.ScrollToTop();
         if (sender == NotificationsTab) RefreshSenders(sender, e);
         if (sender == ThemesTab) PreviewTheme();
@@ -301,9 +321,18 @@ internal sealed partial class LauncherWindow : Window
 
     private void Update(LauncherEntry entry, bool display = true)
     {
-        Entries[Rows.SelectedIndex] = entry;
-        RefreshPreview();
-        ((ListBoxItem)Rows.SelectedItem).Content = Row(entry);
+        var index = Rows.SelectedIndex;
+        var previous = Entries[index];
+        Entries[index] = entry;
+        var strip = (Image)PreviewStrip.Children[index];
+        var row = (DockPanel)((ListBoxItem)Rows.SelectedItem).Content;
+        if (previous.Name != entry.Name)
+        {
+            strip.ToolTip = entry.Name;
+            ((TextBlock)row.Children[1]).Text = string.IsNullOrWhiteSpace(entry.Name) ? "New shortcut" : entry.Name;
+        }
+        if (ControlPresets.Preview(previous) != ControlPresets.Preview(entry))
+            ((Image)row.Children[0]).Source = strip.Source = PreviewFor(ControlPresets.Preview(entry));
         if (display) Display();
     }
 
@@ -432,7 +461,7 @@ internal sealed partial class LauncherWindow : Window
             Surface: AppearanceTone.SelectedValue as string ?? "Graphite", CompactBatteries: CompactBatterySwitch.IsChecked == true,
             BannerSeconds: (int)BannerTimeSlider.Value, CustomColor: CustomColor.Text.Trim()), new(_rules, StringComparer.OrdinalIgnoreCase), true,
             CloseToTraySwitch.IsChecked == true, ReadHotkeys(), RunningSwitch.IsChecked == true,
-            HardwareSwitch.IsChecked == true, ReadWidgets());
+            HardwareSwitch.IsChecked == true);
 
     private void BannerChanged(object sender, RoutedEventArgs e) { _bannerChanged = true; Status.Text = "Unsaved changes"; }
     private void RefreshQuietMode()
@@ -491,7 +520,8 @@ internal sealed partial class LauncherWindow : Window
             LiveTraySwitch.IsChecked = config.LiveTrayEnabled; HideTaskbarSwitch.IsChecked = config.HideTaskbar;
             CloseToTraySwitch.IsChecked = config.CloseToTray;
             LoadAutomation(config.Hotkeys ?? new());
-            LoadExtras(config.RunningApps, config.HardwareAcceleration, config.Widgets ?? new());
+            RunningSwitch.IsChecked = config.RunningApps;
+            HardwareSwitch.IsChecked = config.HardwareAcceleration;
             LoadAppearance(config.Appearance ?? new());
             BannerSwitch.IsChecked = profile.NotificationBanners;
             _pendingPreset = profile; _bannerChanged = false;
@@ -543,6 +573,7 @@ internal sealed partial class LauncherWindow : Window
             }
 
             _store.Save(config, _snapshot);
+            if (RunningTab.IsChecked == true) RefreshRunning(sender, e);
             _closeToTray = config.CloseToTray;
             LauncherSession.Current?.SetTaskbar?.Invoke(config.HideTaskbar);
             _taskbarEnabled = config.HideTaskbar;

@@ -139,11 +139,15 @@ internal sealed partial class LauncherWindow
 
     private void RefreshPreview()
     {
-        PreviewStrip.Children.Clear();
-        foreach (var entry in Entries)
+        var images = PreviewStrip.Children;
+        if (images.Count > Entries.Count) images.RemoveRange(Entries.Count, images.Count - Entries.Count);
+        for (int i = 0; i < Entries.Count; i++)
         {
-            PreviewStrip.Children.Add(new Image { Width = 21, Height = 21, Margin = new Thickness(8, 1, 8, 1),
-                Source = PreviewFor(ControlPresets.Preview(entry)), ToolTip = entry.Name });
+            if (images.Count == i)
+                images.Add(new Image { Width = 21, Height = 21, Margin = new Thickness(8, 1, 8, 1) });
+            var image = (Image)images[i];
+            image.Source = PreviewFor(ControlPresets.Preview(Entries[i]));
+            image.ToolTip = Entries[i].Name;
         }
     }
 }

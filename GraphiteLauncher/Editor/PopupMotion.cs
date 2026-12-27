@@ -31,6 +31,22 @@ internal static partial class PopupMotion
         return EnumDisplaySettings(device, -1, ref mode) != 0 && mode.Frequency is >= 24 and <= 1000
             ? (int)mode.Frequency : null;
     }
+    // Cache the panel only while it moves. Keep large windows and idle surfaces uncached.
+    private static void CacheTransition(FrameworkElement root, DoubleAnimation fade)
+    {
+        if (!Rendering.Software || root.CacheMode != null) return;
+        var dpi = VisualTreeHelper.GetDpi(root);
+        var pixels = root.ActualWidth * dpi.DpiScaleX * root.ActualHeight * dpi.DpiScaleY;
+        if (pixels is <= 0 or > 1500000) return;
+        var cache = new BitmapCache();
+        cache.Freeze();
+        root.CacheMode = cache;
+        fade.Completed += (_, _) =>
+        {
+            if (ReferenceEquals(root.CacheMode, cache)) root.ClearValue(UIElement.CacheModeProperty);
+        };
+    }
+
     internal static void Enter(Window window, bool banner = false)
     {
         if (!SystemParameters.ClientAreaAnimation) return;
@@ -44,7 +60,9 @@ internal static partial class PopupMotion
             window.Loaded -= AnimateOnce;
             var hz = RefreshRate(window);
             root.Opacity = 1;
-            root.BeginAnimation(UIElement.OpacityProperty, Ease(0, 1, banner ? BannerEnter : PanelEnter, hz, stop: true));
+            var fade = Ease(0, 1, banner ? BannerEnter : PanelEnter, hz, stop: true);
+            CacheTransition(root, fade);
+            root.BeginAnimation(UIElement.OpacityProperty, fade);
             shift.BeginAnimation(banner ? TranslateTransform.XProperty : TranslateTransform.YProperty,
                 Ease(banner ? 20 : -9, 0, banner ? BannerEnter : PanelEnter, hz, stop: true));
         }
@@ -57,6 +75,7 @@ internal static partial class PopupMotion
         root.IsHitTestVisible = false;
         var hz = RefreshRate(window);
         var fade = Ease(root.Opacity, 0, PanelExit, hz, exiting: true);
+        CacheTransition(root, fade);
         fade.Completed += (_, _) => finish();
         root.BeginAnimation(UIElement.OpacityProperty, fade);
         if (root.RenderTransform is TranslateTransform shift)
