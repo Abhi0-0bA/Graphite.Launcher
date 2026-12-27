@@ -6,9 +6,9 @@ PowerToys owns the Dock renderer. WPF, Desktop Window Manager, display drivers, 
 
 ## Software rendering
 
-Graphite selects WPF software rendering before the first UI surface is created. The GPU preference is opt-in. The editor keeps a bounded cache of file-backed previews and updates only the affected icon or label when editing. During a transition, panels up to 1.5 million physical pixels can use a temporary bitmap cache. It is released when the animation finishes. Larger surfaces avoid that extra allocation.
+Graphite selects WPF software rendering before the first UI surface is created. The editor keeps a bounded cache of file-backed previews and updates only the affected icon or label when editing. During a transition, panels up to 1.5 million physical pixels can use a temporary bitmap cache. It is released when the animation finishes. Larger surfaces avoid that extra allocation.
 
-Running Applications remains in the catalog even when disabled. Tracking starts only after enabling and saving. Each scan resolves the executable and app identity once per process, even for multiple windows.
+Running Applications remains in the catalog even when disabled. Graphite batches Windows foreground, show, hide and destroy events for 45 ms. A four-second fallback scan catches missed changes. With no pins and running apps hidden, polling stops. Each scan resolves the executable and app identity once per process, even for multiple windows.
 
 ## Work reduction
 

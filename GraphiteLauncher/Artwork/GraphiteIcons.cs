@@ -14,6 +14,7 @@ namespace GraphiteLauncher.Artwork;
 internal static class GraphiteIcons
 {
     private static readonly ConcurrentDictionary<string, BitmapSource> Cache = new(StringComparer.Ordinal);
+    internal static bool Coloured => FlyoutAppearance.Current.Surface == "Coloured";
     internal const string Prefix = "graphite:";
 
     internal static IconInfo For(string value)
@@ -27,8 +28,8 @@ internal static class GraphiteIcons
         return DockIconFile.Create(Image(value[Prefix.Length..]));
     }
 
-    internal static BitmapSource Image(string name) => Cache.GetOrAdd(name,
-        key => Desktop.Dispatcher.Invoke(() => Render(key)));
+    internal static BitmapSource Image(string name) => Cache.GetOrAdd((Coloured ? "color:" : "") + name,
+        _ => Desktop.Dispatcher.Invoke(() => Render(name)));
 
     internal static string BatteryGlyph(int? percent) => percent is int p
         ? "battery-" + Math.Clamp(p, 0, 100).ToString(CultureInfo.InvariantCulture) : "battery";
@@ -36,7 +37,7 @@ internal static class GraphiteIcons
     internal static IconInfo Clock(DateTime local) =>
         DockIconFile.Create(Desktop.Dispatcher.Invoke(() => Render("digital-clock", local)), "\uE823");
 
-    internal static IconInfo CompactBattery(string glyph) => DockIconFile.Create(Cache.GetOrAdd("compact:" + glyph, _ =>
+    internal static IconInfo CompactBattery(string glyph) => DockIconFile.Create(Cache.GetOrAdd("compact:" + Coloured + glyph, _ =>
     {
         var source = Image(glyph);
         var pixels = new byte[96 * 96 * 4];
@@ -59,7 +60,14 @@ internal static class GraphiteIcons
     internal static BitmapSource Render(string name, DateTime time = default)
     {
         var visual = new DrawingVisual();
-        var ink = new SolidColorBrush(Color.FromRgb(232, 232, 232));
+        var ink = new SolidColorBrush(!Coloured ? Color.FromRgb(232, 232, 232) : name switch
+        {
+            "spotify" => Color.FromRgb(30, 215, 96),
+            "openai" => Color.FromRgb(16, 163, 127),
+            "claude" => Color.FromRgb(217, 119, 87),
+            "youtube" => Color.FromRgb(255, 0, 51),
+            _ => Color.FromRgb(96, 205, 255)
+        });
         var pen = new Pen(ink, 1.95) { StartLineCap = PenLineCap.Round,
             EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
         using (var dc = visual.RenderOpen())
@@ -84,6 +92,19 @@ internal static class GraphiteIcons
             }
             else switch (name)
             {
+                case "window": Draw("M3 4H21V20H3Z M3 9H21"); break;
+                case "new-window": Draw("M10 5H3V20H19V13 M17 2V10 M13 6H21"); break;
+                case "private-window": Draw("M7 11V8A5 5 0 0 1 17 8V11 M5 11H19V21H5Z M12 15V17"); break;
+                case "folder-open": Draw("M2 19V5H9L12 8H20V11 M2 19L5 11H22L19 19Z"); break;
+                case "heart": Draw("M12 20L4 12C-2 5 7 0 12 7C17 0 26 5 20 12Z"); break;
+                case "search": Draw("M16 10A6 6 0 1 1 4 10A6 6 0 1 1 16 10 M15 15L21 21"); break;
+                case "pin":
+                case "unpin":
+                    Draw("M7 3H17 M8 3V10L5 14H19L16 10V3 M12 14V21");
+                    if (name == "unpin") Draw("M3 3L21 21");
+                    break;
+                case "minimize": Draw("M4 15H20"); break;
+                case "close": Draw("M5 5L19 19 M19 5L5 19"); break;
                 case "command":
                     Draw("M8.7 8.7H5.6A3.1 3.1 0 1 1 8.7 5.6V18.4A3.1 3.1 0 1 1 5.6 15.3H18.4A3.1 3.1 0 1 1 15.3 18.4V5.6A3.1 3.1 0 1 1 18.4 8.7Z");
                     break;

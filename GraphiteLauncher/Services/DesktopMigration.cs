@@ -22,6 +22,42 @@ internal static partial class DesktopMigration
         return Convert.ToHexString(SHA256.HashData(file)) == hash;
     }
 
+    // The original preset may have been started by Task Scheduler without a Startup link.
+    // Match both its exact path and its published bytes. Never stop arbitrary AHK scripts.
+    internal static bool IsOriginalScript(string title)
+    {
+        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            "AutoHotkey", "Command Palette.ahk");
+        return title.StartsWith(path + " - AutoHotkey ", StringComparison.OrdinalIgnoreCase)
+            && Matches(path, ScriptHash);
+    }
+
+    internal static nint OriginalWindow()
+    {
+        nint window = 0;
+        var buffer = new char[2048];
+        while ((window = FindWindowEx(0, window, "AutoHotkey", null)) != 0)
+        {
+            var length = GetWindowText(window, buffer, buffer.Length);
+            if (length > 0 && IsOriginalScript(new string(buffer, 0, length))) return window;
+        }
+        return 0;
+    }
+
+    internal static async System.Threading.Tasks.Task StopOriginalAsync()
+    {
+        var window = OriginalWindow();
+        if (window == 0) return;
+        if (PostMessage(window, 0x0010, 0, 0) == 0)
+            throw new InvalidOperationException("Windows blocked closing Command Palette.ahk. Exit it from its AutoHotkey tray icon, then refresh.");
+        for (int i = 0; i < 15; i++)
+        {
+            await System.Threading.Tasks.Task.Delay(80);
+            if (OriginalWindow() == 0) return;
+        }
+        throw new InvalidOperationException("Command Palette.ahk is still running. Check its tray icon and logon task.");
+    }
+
     internal static string RetireShortcut()
     {
         dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true)!)!;

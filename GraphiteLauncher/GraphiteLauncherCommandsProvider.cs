@@ -111,15 +111,15 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
         var entries = _store.Load(resolveMissingTargets, deferDiscovery: !resolveMissingTargets);
         if (_store.Error is null)
         {
+            FlyoutAppearance.Apply(_store.Appearance);
             NotificationSenders.Apply(_store.Senders);
             _launchers = _store.MainWithEditor(entries).Select(entry => BandLayout.App(entry, _store, "app")).ToArray();
             _media.Configure(_store);
             _system.Configure(_store);
-            _running.Configure(entries, _store.RunningApps, _store.RunningLabels);
+            _running.Configure(_store.MainWithEditor(entries), _store.RunningApps, _store.RunningLabels);
             _ = Desktop.Dispatcher.InvokeAsync(() =>
             {
                 if (_disposed) return;
-                Rendering.Apply(_store.HardwareAcceleration);
                 NotificationBanners.Sync();
                 HotkeyService.Apply(_store.Hotkeys);
             });

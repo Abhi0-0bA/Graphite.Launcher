@@ -61,8 +61,9 @@ internal static class DockIconFile
                 writer.Write((ushort)0);
                 writer.Write((ushort)1); // icon
                 writer.Write((ushort)1); // one directory entry
-                writer.Write(checked((byte)bitmap.PixelWidth));
-                writer.Write(checked((byte)bitmap.PixelHeight));
+                // ICO stores 256-pixel dimensions as zero in its one-byte directory fields.
+                writer.Write(bitmap.PixelWidth == 256 ? (byte)0 : checked((byte)bitmap.PixelWidth));
+                writer.Write(bitmap.PixelHeight == 256 ? (byte)0 : checked((byte)bitmap.PixelHeight));
                 writer.Write((ushort)0); // palette count and reserved byte
                 writer.Write((ushort)1); // planes
                 writer.Write((ushort)32);

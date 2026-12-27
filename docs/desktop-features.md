@@ -16,7 +16,7 @@ The **System Band** starts with System tray, Wi-Fi, Bluetooth, Battery, Clock an
 
 **Running Applications** combines saved shortcuts and open apps. Existing Main Applications shortcuts become pins in their saved order. In Command Palette, remove the old band from the layout if present and use **Edit Dock → + → Graphite Launcher: Running Applications**.
 
-In Graphite, open **Dock → Running Applications**. Turn **Show running apps** off for pins only or on to append open apps. **Show labels** controls the whole band. Refresh the preview to see current windows, then save. The live band updates automatically.
+In Graphite, open **Dock → Running Applications**. Turn **Show running apps** off for pins only or on to append open apps. **Show labels** controls the whole band. The preview follows window events. Save to apply your settings. The live band updates automatically.
 
 Click a pin to launch or focus it. Right-click an open app to pin, unpin or close its selected window. Unpinning keeps an open app visible until it closes when tracking is enabled. Multiple windows with the same identity share one slot.
 
@@ -26,7 +26,7 @@ Graphite first matches an existing window by executable or app identity. For tra
 
 **Themes → Custom** accepts a six-digit hex color. Bright colors are darkened so text remains readable. Copy the preview color and paste it into Command Palette's custom Dock color to match the two. The host owns the Dock theme.
 
-Graphite starts with WPF software rendering. Older profiles also start in software mode because the old version saved hardware acceleration as enabled by default. Turn on **Experimental Features → Hardware acceleration** and save to let WPF use hardware when available. The setting affects only Graphite.
+Graphite uses WPF software rendering. Choose **Coloured** under **Surface color** and save for native app artwork, Windows-style blue controls and neutral dark menus. A small white bar under each icon marks open apps in either mode. Right-click a shortcut for window controls, app shortcuts, pinning and close actions. Windows of the same app share a single icon across processes. Click the icon to focus the topmost matching window, or choose a numbered title in the menu. Window 1 is the primary window at the time the menu was built. To close a different window individually, focus it first and reopen the menu. Minimize all acts on the group. Close all asks for confirmation and requests normal window closure. These are Graphite actions, not a copy of Windows recent documents.
 
 Battery time uses Windows' estimate first, then measured discharge power, then observed capacity or percentage changes. An approximate runtime is marked ≈. Without usable data the menu reports that no rate is available. The Energy saver switch uses Windows Quick Settings. If no matching English toggle is exposed or Windows doesn't confirm the change, Graphite opens battery settings.
 

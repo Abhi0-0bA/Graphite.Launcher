@@ -191,20 +191,18 @@ try
     Check(store.Error is null && store.Appearance.BannerSeconds == 4, "Legacy settings get a four-second countdown");
     File.WriteAllText(path, snapshot);
     var previous = System.Text.Json.Nodes.JsonNode.Parse(snapshot)!;
-    previous.AsObject().Remove("preferHardwareRendering");
-    previous["hardwareAcceleration"] = true;
     previous["widgets"] = new System.Text.Json.Nodes.JsonObject { ["game"] = true };
     File.WriteAllText(path, previous.ToJsonString());
     store.Load();
-    Check(store.Error == null && !store.HardwareAcceleration && !store.RunningApps && store.Appearance == appearance,
+    Check(store.Error == null && !store.RunningApps && store.Appearance == appearance,
         "Old profiles keep appearance and start in software mode");
-    var extras = v3 with { HardwareAcceleration = true, RunningApps = true,
-        Appearance = new(Surface: "Custom", CustomColor: "#204060") };
+    var extras = v3 with { RunningApps = true,
+        Appearance = new(Surface: "Coloured", CustomColor: "#204060") };
     store.Save(extras, File.ReadAllText(store.FilePath));
     store.Load();
-    Check(store.RunningApps && store.HardwareAcceleration && store.Appearance.CustomColor == "#204060" &&
+    Check(store.RunningApps && store.Appearance.Surface == "Coloured" && store.Appearance.CustomColor == "#204060" &&
         !File.ReadAllText(path).Contains("\"widgets\"", StringComparison.OrdinalIgnoreCase),
-        "Running band and GPU opt-in round-trip without obsolete tiles");
+        "Running band and Coloured theme round-trip without obsolete tiles");
     store.Save(v3, File.ReadAllText(store.FilePath));
     foreach (var invalid in new[] { v3 with { Appearance = new(CustomColor: "#XYZ123") }, v3 with { Media = [ControlPresets.SystemInfo[0]] },
         v3 with { Media = [ControlPresets.Media[0], ControlPresets.Media[0] with { Id = "repeat" }] } })

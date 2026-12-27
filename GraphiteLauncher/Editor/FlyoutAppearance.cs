@@ -17,7 +17,7 @@ internal static class FlyoutAppearance
     {
         var (r, g, b) = appearance.Surface switch
         {
-            "Charcoal" => (16, 16, 17), "Slate" => (32, 37, 46), _ => (29, 29, 31),
+            "Coloured" => (32, 34, 38), "Charcoal" => (16, 16, 17), "Slate" => (32, 37, 46), _ => (29, 29, 31),
         };
         if (appearance.Surface == "Custom" && appearance.CustomColor is { Length: 7 } hex &&
             int.TryParse(hex.AsSpan(1), System.Globalization.NumberStyles.HexNumber, null, out var rgb))
@@ -32,7 +32,8 @@ internal static class FlyoutAppearance
     internal static void Style(Border surface, bool banner = false)
     {
         var appearance = Current;
-        surface.Background = new SolidColorBrush(SurfaceColor(appearance, banner));
+        var color = SurfaceColor(appearance, banner);
+        surface.Background = new SolidColorBrush(color);
         surface.CornerRadius = new CornerRadius(appearance.CornerRadius);
     }
 }

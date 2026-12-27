@@ -18,6 +18,7 @@ internal sealed partial class LauncherWindow
     private void LoadAutomation(HotkeySettings settings)
     {
         HotkeySwitch.IsChecked = settings.Enabled;
+        UpdateShortcutControls();
         WinKeyPicker.SelectedValue = settings.WinKey;
         WinEPicker.SelectedValue = settings.WinE;
         ManagerPath.Text = settings.CustomPath;
@@ -33,19 +34,39 @@ internal sealed partial class LauncherWindow
         if (IsLoaded) Status.Text = "Unsaved changes";
     }
 
+    private bool _shortcutChanged;
+
+    private void UpdateShortcutControls()
+    {
+        WinKeyPicker.IsEnabled = WinEPicker.IsEnabled = ManagerPicker.IsEnabled = HotkeySwitch.IsChecked == true;
+    }
+
+    private void ShortcutSwitchChanged(object sender, RoutedEventArgs e)
+    {
+        _shortcutChanged = true;
+        UpdateShortcutControls();
+        RefreshAutomation();
+        Status.Text = HotkeySwitch.IsChecked == true ? "Save to enable shortcuts." : "Save to stop shortcuts.";
+    }
+
     private void RefreshAutomation()
     {
         var installed = HotkeyService.Interpreter is not null;
         InstallAhkButton.Visibility = installed ? Visibility.Collapsed : Visibility.Visible;
         MigrateScript.Visibility = File.Exists(DesktopMigration.StartupShortcut) ? Visibility.Visible : Visibility.Collapsed;
-        HotkeyStatus.Text = HotkeyService.Error ?? (HotkeyService.Running ? "AutoHotkey v2 is running your shortcuts."
-            : installed ? "AutoHotkey v2 is installed." : "AutoHotkey v2 is required for custom shortcuts.");
+        HotkeyStatus.Text = HotkeyService.Error ?? (HotkeyService.Running ? "Graphite shortcut script is running."
+            : !_store.Hotkeys.Enabled ? "Graphite shortcut script is off."
+            : !installed ? "Install AutoHotkey v2 to use shortcuts."
+            : _store.Hotkeys is { WinKey: "Start", WinE: "Explorer" } ? "Using Windows defaults. No script needed."
+            : "Graphite shortcut script is stopped.");
+        if (DesktopMigration.OriginalWindow() != 0)
+            HotkeyStatus.Text += " Original Command Palette.ahk is running separately. Save here to stop it.";
         if (MigrateScript.Visibility == Visibility.Visible) HotkeyStatus.Text += " Retire your old Startup copy to avoid shortcut conflicts.";
     }
 
     private void CheckAhk(object sender, RoutedEventArgs e)
     {
-        if (LauncherSession.Current is not null && _store.Hotkeys.Enabled && !HotkeyService.Running)
+        if (LauncherSession.Current is not null && HotkeySwitch.IsChecked == true && _store.Hotkeys.Enabled && !HotkeyService.Running)
             HotkeyService.Apply(_store.Hotkeys);
         RefreshAutomation();
     }
@@ -109,6 +130,7 @@ internal sealed partial class LauncherWindow
         {
             Status.Text = DesktopMigration.RetireShortcut();
             HotkeySwitch.IsChecked = true;
+            UpdateShortcutControls();
             RefreshAutomation();
         }
         catch (Exception ex) { Status.Text = ex.Message; }
@@ -146,7 +168,7 @@ internal sealed partial class LauncherWindow
             if (images.Count == i)
                 images.Add(new Image { Width = 21, Height = 21, Margin = new Thickness(8, 1, 8, 1) });
             var image = (Image)images[i];
-            image.Source = PreviewFor(ControlPresets.Preview(Entries[i]));
+            image.Source = EntryImage(Entries[i]);
             image.ToolTip = Entries[i].Name;
         }
         PreviewStrip.Visibility = _tab == 0 ? Visibility.Collapsed : Visibility.Visible;

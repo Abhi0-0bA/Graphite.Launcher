@@ -52,11 +52,20 @@ internal sealed partial class MediaBand : IDisposable
         _timer = new Timer(state => _ = RefreshAsync(), null, 300, 1250);
     }
 
-    internal void Configure(ConfigurationStore store) => _layout.Apply(store.Media, store, target => target switch
+    private bool? _colourMode;
+    internal void Configure(ConfigurationStore store)
+    {
+        _layout.Apply(store.Media, store, target => target switch
     {
         "media.previous" => _previous, "media.next" => _next, "media.mute" => _volume,
         "media.track" => _track, "media.toggle" => _toggle, _ => throw new ArgumentException(target),
-    });
+        });
+        if (_colourMode == GraphiteIcons.Coloured) return;
+        _colourMode = GraphiteIcons.Coloured;
+        _layout.Icon(_volume, GraphiteIcons.For("graphite:" + _volumeIcon));
+        _layout.Icon(_toggle, GraphiteIcons.For(_playing == true ? "graphite:pause" : "graphite:play"));
+        Volatile.Write(ref _metadataDirty, 1);
+    }
 
     internal AudioEndpoint Adjust(bool toggle = false, int delta = 0)
     {
@@ -242,12 +251,12 @@ internal sealed partial class MediaBand : IDisposable
                 _layout.Value(_track, indices.Length > 24 ? title[..indices[23]] + "…" : title);
                 Volatile.Write(ref _playback, id.Length == 0 ? null : source);
             }
-            if (_source != id + "|" + mark)
+            if (_source != id + "|" + mark + GraphiteIcons.Coloured)
             {
                 var artwork = await MediaApp.IconAsync(source, mark);
                 lock (_playbackLock) { if (_disposed || session != _observed) return; }
                 _layout.Icon(_track, artwork);
-                _source = id + "|" + mark;
+                _source = id + "|" + mark + GraphiteIcons.Coloured;
             }
         }
         catch (Exception)

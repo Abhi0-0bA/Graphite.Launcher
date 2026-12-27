@@ -32,10 +32,12 @@ internal static class HotkeyService
     {
         if (_current == settings && Running) return;
         Stop();
-        Error = null;
+        if (Error != null) return;
         if (!settings.Enabled || (settings.WinE == "Explorer" && settings.WinKey == "Start")) return;
         try
         {
+            if (DesktopMigration.OriginalWindow() != 0)
+                throw new InvalidOperationException("The original Command Palette.ahk is running. Save from AutoHotkey to switch to Graphite.");
             if (File.Exists(DesktopMigration.StartupShortcut)) throw new InvalidOperationException("Retire the old Command Palette startup script first.");
             var exe = Interpreter ?? throw new FileNotFoundException("Install AutoHotkey v2 to enable shortcuts.");
             if (!File.Exists(Template)) throw new FileNotFoundException("Shortcut preset is missing.");
@@ -68,12 +70,28 @@ internal static class HotkeyService
 
     internal static void Stop()
     {
-        using var child = _process;
-        _current = null;
-        _process = null;
+        Error = null;
+        var child = _process;
         if (child is null) return;
-        try { if (!child.HasExited) { child.Kill(); child.WaitForExit(1500); } }
-        catch (Exception ex) { Error = ex.Message; }
+        try
+        {
+            if (!child.HasExited)
+            {
+                child.Kill();
+                if (!child.WaitForExit(1500))
+                {
+                    Error = "The Graphite shortcut script is still running. Save again to retry.";
+                    return;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            if (!child.HasExited) { Error = ex.Message; return; }
+        }
+        _process = null;
+        _current = null;
+        child.Dispose();
     }
 
     internal static void Install()

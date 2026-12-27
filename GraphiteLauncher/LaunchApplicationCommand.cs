@@ -22,7 +22,9 @@ internal sealed partial class LaunchApplicationCommand : InvokableCommand
         _store = store;
         Id = "org.graphite.launcher." + prefix + "." + entry.Id;
         Name = entry.Name;
-        Icon = GraphiteIcons.For(entry.IconPath);
+        Icon = entry.Kind == "editor" || entry.IconPath == "graphite:app"
+            ? DockIconFile.Create(Bands.RunningBand.ArtworkFor(new(entry, null)))
+            : GraphiteIcons.For(entry.IconPath);
     }
 
     internal bool Missing => _entry.Kind == "appId" && string.IsNullOrWhiteSpace(_entry.Target);

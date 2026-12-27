@@ -9,8 +9,9 @@ namespace GraphiteLauncher.Services;
 
 internal sealed record RunningWindow(nint Handle, uint Pid, string Caption, string Path, string AppId)
 {
-    internal string Name => System.IO.Path.GetFileNameWithoutExtension(Path);
-    internal LauncherEntry Shortcut => new("pin-" + Guid.NewGuid().ToString("N"), Name,
+    internal bool IsEditor => Pid == Environment.ProcessId && AppId == "configure";
+    internal string Name => IsEditor ? "Graphite Launcher" : System.IO.Path.GetFileNameWithoutExtension(Path);
+    internal LauncherEntry Shortcut => IsEditor ? LauncherPresets.Create("Graphite Launcher", []) : new("pin-" + Guid.NewGuid().ToString("N"), Name,
         AppId.Contains('!') ? "appId" : "path", AppId.Contains('!') ? AppId : Path, "graphite:app", false);
 }
 
@@ -34,12 +35,19 @@ internal static unsafe partial class WindowFocus
     {
         try
         {
-            if (IsWindowVisible(hwnd) == 0 || GetWindow(hwnd, 4) != 0 || GetWindowTextLengthW(hwnd) == 0 ||
+            if (IsWindowVisible(hwnd) == 0 || GetWindow(hwnd, 4) != 0 ||
                 (GetWindowLongPtrW(hwnd, -20) & 0x80) != 0 ||
                 (DwmGetWindowAttribute(hwnd, 14, out var cloaked, 4) == 0 && cloaked != 0)) return 1;
             GetWindowThreadProcessId(hwnd, out uint pid);
-            if (pid == Environment.ProcessId || !IsAppWindow(hwnd)) return 1;
             var scan = (Scan)GCHandle.FromIntPtr(context).Target!;
+            // Avoid querying captions across our own UI threads. Only the editor is a task.
+            if (pid == Environment.ProcessId)
+            {
+                if (hwnd == Editor.LauncherWindow.EditorHandle)
+                    scan.Windows.Add(new(hwnd, pid, "Graphite Launcher", Environment.ProcessPath ?? "", "configure"));
+                return 1;
+            }
+            if (GetWindowTextLengthW(hwnd) == 0 || !IsAppWindow(hwnd)) return 1;
             char* buffer = stackalloc char[2048];
             if (!scan.Processes.TryGetValue(pid, out var info))
             {
@@ -71,6 +79,16 @@ internal static unsafe partial class WindowFocus
         char* name = stackalloc char[128];
         int n = GetClassNameW(hwnd, name, 128);
         return n > 0 && new string(name, 0, n) is not ("Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd");
+    }
+
+    internal static bool Minimized(RunningWindow item) => IsIconic(item.Handle) != 0;
+
+    internal static void Minimize(RunningWindow item)
+    {
+        if (GetWindowThreadProcessId(item.Handle, out var pid) == 0 || pid != item.Pid ||
+            IsWindowVisible(item.Handle) == 0 || !IsAppWindow(item.Handle))
+            throw new InvalidOperationException("This window has closed.");
+        _ = ShowWindowAsync(item.Handle, 6);
     }
 
     internal static void Act(RunningWindow item, bool close)

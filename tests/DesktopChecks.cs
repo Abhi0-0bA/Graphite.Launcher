@@ -26,12 +26,20 @@ internal static class DesktopChecks
         {
             var store = new ConfigurationStore(path);
             var entries = store.Load(deferDiscovery: true);
-            if (entries.Count != 5 || store.RunningApps || store.HardwareAcceleration || !Rendering.Software)
+            if (entries.Count != 5 || store.RunningApps || !Rendering.Software)
                 throw new InvalidDataException("Software-first defaults");
-            Rendering.Apply(true);
-            if (Rendering.Software) throw new InvalidDataException("GPU opt-in");
-            Rendering.Apply(false);
             var editor = new LauncherWindow(store);
+            if (DesktopMigration.IsOriginalScript("Other.ahk - AutoHotkey v2") ||
+                DesktopMigration.IsOriginalScript(HotkeyService.Template + " - AutoHotkey v2"))
+                throw new InvalidDataException("Unexpected legacy script match");
+            editor.HotkeySwitch.IsChecked = true;
+            editor.HotkeySwitch.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (!editor.WinEPicker.IsEnabled) throw new InvalidDataException("Shortcut picker disabled");
+            editor.HotkeySwitch.IsChecked = false;
+            editor.HotkeySwitch.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (editor.WinEPicker.IsEnabled || editor.WinKeyPicker.IsEnabled)
+                throw new InvalidDataException("Shortcut picker still enabled");
+            Console.WriteLine("PASS: Shortcut switch and unrelated script exclusion.");
             var first = editor.PreviewStrip.Children[0];
             editor.Label.Text = "Browser shortcut";
             if (!ReferenceEquals(first, editor.PreviewStrip.Children[0]))
@@ -43,31 +51,102 @@ internal static class DesktopChecks
             editor.RunningSwitch.IsChecked = true;
             editor.RunningLabels.IsChecked = true;
             editor.ExperimentalTab.IsChecked = true;
-            if (editor.RunningPage.Visibility == Visibility.Visible || editor.HardwareSwitch.IsChecked != false)
+            if (editor.RunningPage.Visibility == Visibility.Visible)
                 throw new InvalidDataException("Experimental preferences");
-            editor.HardwareSwitch.IsChecked = true;
             editor.AppearanceTone.SelectedValue = "Custom";
             editor.CustomColor.Text = "#123456";
             editor.SaveButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             store.Load(deferDiscovery: true);
-            if (!store.RunningApps || !store.RunningLabels || !store.HardwareAcceleration || store.Appearance.CustomColor != "#123456")
+            if (!store.RunningApps || !store.RunningLabels || store.Appearance.CustomColor != "#123456")
                 throw new InvalidDataException(editor.Status.Text);
+            editor.ShowActivated = false;
+            editor.Opacity = 0;
+            editor.Show();
+            var own = WindowFocus.Windows().Single(w => w.IsEditor);
+            var self = own.Shortcut;
+            if (self.Kind != "editor" || RunningBand.Merge([self], [own], false).Single().Window != own ||
+                RunningBand.Merge([], [own]).Single().Name != "Graphite Launcher")
+                throw new InvalidDataException("Graphite editor identity");
+            editor.Hide();
+            if (WindowFocus.Windows().Any(w => w.IsEditor)) throw new InvalidDataException("Hidden editor counted");
+            var logo = RunningBand.ArtworkFor(new(self, null));
+            if (ReferenceEquals(logo, GraphiteIcons.Image("app"))) throw new InvalidDataException("Graphite logo missing");
+            CheckFile(DockIconFile.Create(logo));
+            CheckFile(DockIconFile.Create(RunningBand.ArtworkFor(new(self, own))));
+            var tasks = new System.Collections.Generic.List<string>();
+            AppTasks.Append(new("edge", "Edge", "path", @"C:\Apps\msedge.exe", "graphite:app"), null,
+                (id, _, _) => tasks.Add(id));
+            if (tasks is not ["new", "private", "location"])
+                throw new InvalidDataException("Missing Edge tasks");
+            Console.WriteLine($"PASS: Graphite editor visible, hidden and pinned with {logo.PixelWidth}px logo.");
             editor.Close();
+            var spotify = MediaApp.IconAsync(new("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", ""), "").GetAwaiter().GetResult();
+            if (CheckFile(spotify) != CheckFile(GraphiteIcons.For("graphite:spotify")))
+                throw new InvalidDataException("Expected transparent Spotify artwork");
+            var testPin = new LauncherEntry("test", "Test", "path", Environment.ProcessPath!, "graphite:app");
+            var testStore = new ConfigurationStore(Path.Combine(folder.FullName, "icons.json"));
+            testStore.Save(new LauncherConfiguration(3, [testPin], EditorShortcutConfigured: true));
+            var testEditor = new LauncherWindow(testStore);
+            var row = (DockPanel)((ListBoxItem)testEditor.Rows.Items[0]).Content;
+            var expected = RunningBand.ArtworkFor(new(testPin, null));
+            if (ReferenceEquals(expected, GraphiteIcons.Image("app")) ||
+                !ReferenceEquals(((Image)row.Children[0]).Source, expected) || !ReferenceEquals(testEditor.Preview.Source, expected))
+                throw new InvalidDataException("Pinned icon mismatch in editor");
+            testEditor.Close();
+            File.Delete(testStore.FilePath);
+            Console.WriteLine("PASS: Pinned list, details, Edge tasks and Spotify artwork.");
             using (var running = new RunningBand(store))
             {
                 var sample = new RunningWindow(11, 123, "Example", @"C:\GraphiteTest\Example.exe", "");
                 var pin = sample.Shortcut;
                 var merged = RunningBand.Merge([pin], [sample, sample with { Handle = 12 }]);
                 if (merged.Length != 1 || merged[0].Window == null || merged[0].Pin == null ||
-                    running.Create(merged[0], true).MoreCommands.Length != 2 ||
+                    merged[0].Others.Length != 1 ||
                     running.Create(merged[0], false).Title.Length != 0)
                     throw new InvalidDataException("Duplicate app or menu command");
+                var second = sample with { Handle = 12, Pid = 321 };
+                var group = RunningBand.Merge([pin], [sample, second, sample], false).Single();
+                var liveItem = running.Create(group, true);
+                var commands = liveItem.MoreCommands.OfType<Microsoft.CommandPalette.Extensions.Toolkit.CommandContextItem>()
+                    .Select(c => c.Command!.Name).ToArray();
+                if (liveItem.Command!.Name != "1 · Example" || group.Others.Single() != second ||
+                    commands is not ["2 · Example", "Minimize window 1", "Minimize all windows", "Launch again",
+                        "Open file location", "Unpin from Dock", "Close window 1", "Close all 2 windows"])
+                    throw new InvalidDataException("Grouped actions: " + string.Join(", ", commands));
+                var swapped = RunningBand.Merge([pin], [second, sample]).Single();
+                if (swapped.Window != second || group.Matches(swapped) ||
+                    !group.Matches(RunningBand.Merge([pin], [sample, second]).Single()) ||
+                    group.Matches(RunningBand.Merge([pin], [sample, second with { Caption = "Changed" }]).Single()))
+                    throw new InvalidDataException("Window switching or refresh mismatch");
+                var idleItem = running.Create(new(pin, null), false);
+                if (idleItem.MoreCommands.OfType<Microsoft.CommandPalette.Extensions.Toolkit.CommandContextItem>()
+                    .Select(c => c.Command!.Name).ToArray() is not ["Open file location", "Unpin from Dock"])
+                    throw new InvalidDataException("Unexpected closed app actions");
+                Console.WriteLine("PASS: Multiple processes, equal titles, focus order and pinned menus.");
+                var filtered = RunningBand.Merge([pin], [sample, sample with { Path = "Other.exe" }], false);
+                if (filtered.Length != 1 || filtered[0].Window == null)
+                    throw new InvalidDataException("Pinned-only running state");
+                var blank = BitmapSource.Create(96, 96, 96, 96, PixelFormats.Pbgra32, null, new byte[36864], 384);
+                var pixels = new byte[36864];
+                RunningBand.Highlight(blank).CopyPixels(pixels, 384, 0);
+                if (pixels.Take(88 * 384).Any(x => x != 0) ||
+                    !pixels.Skip(92 * 384 + 48 * 4).Take(4).All(x => x == 255))
+                    throw new InvalidDataException("Expected only a white bar below the icon");
+                var terminal = sample with { AppId = "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App" };
+                if (ShellAppIdentity.IsRegistered(terminal.AppId))
+                {
+                    var idle = RunningBand.ArtworkFor(new(terminal.Shortcut, null));
+                    if (ReferenceEquals(idle, GraphiteIcons.Image("app")))
+                        throw new InvalidDataException("Terminal fell back to placeholder");
+                    Console.WriteLine("PASS: Terminal artwork resolved without a live window.");
+                }
+                else Console.WriteLine("SKIP: Terminal not registered.");
                 running.SetPinned(pin, true);
                 if (!store.Load(deferDiscovery: true).Contains(pin)) throw new InvalidDataException("Pin failed");
                 running.SetPinned(pin, false);
                 if (store.Load(deferDiscovery: true).Contains(pin)) throw new InvalidDataException("Unpin failed");
             }
-            Console.WriteLine("PASS: Software default, GPU opt-in, preview reuse and Running Applications navigation.");
+            Console.WriteLine("PASS: Software default, preview reuse and Running Applications navigation.");
             foreach (var tracking in new[] { false, true })
             {
                 store.Save(new LauncherConfiguration(3, [], RunningApps: tracking, EditorShortcutConfigured: true), File.ReadAllText(path));

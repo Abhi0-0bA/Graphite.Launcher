@@ -41,7 +41,7 @@ internal sealed partial class ManagedTraySession : IDisposable
             !TrayCatalog.IsExplorerIcon(x.Path ?? ""))
         .Select(x => new TrayEntry(TrayCatalog.DisplayName(x.Path ?? "", x.Title ?? ""),
             x.Title ?? "", x.Path ?? "", originalColors || x.Icon is not BitmapSource bitmap
-                ? x.Icon : _monochrome.GetValue(bitmap, Grayscale), Key(x)))
+                ? x.Icon : Artwork.GraphiteIcons.Coloured ? bitmap : _monochrome.GetValue(bitmap, Grayscale), Key(x)))
         .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(x => x.Tip).ToArray();
 
     private static string Key(NotifyIcon icon) => $"{icon.HWnd}:{icon.UID}:{icon.GUID:D}";

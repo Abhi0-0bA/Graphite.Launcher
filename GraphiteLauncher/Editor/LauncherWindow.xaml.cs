@@ -52,6 +52,8 @@ internal sealed partial class LauncherWindow : Window
     private RegisteredApp[] _apps = [];
     private bool _updating;
     private static LauncherWindow? _active;
+    private static nint _editorHandle;
+    internal static nint EditorHandle => System.Threading.Volatile.Read(ref _editorHandle);
     private static bool _playedIntro;
     private bool _closeToTray;
     internal static void CatalogUpdated(string before, string after, LauncherConfiguration updated)
@@ -135,7 +137,6 @@ internal sealed partial class LauncherWindow : Window
         LoadAutomation(store.Hotkeys);
         RunningSwitch.IsChecked = store.RunningApps;
             RunningLabels.IsChecked = store.RunningLabels;
-        HardwareSwitch.IsChecked = store.HardwareAcceleration;
         CustomColor.TextChanged += (_, _) => { if (AppearanceTone.SelectedValue as string == "Custom") PreviewTheme(); };
         LoadAppearance(store.Appearance);
         BannerSwitch.IsChecked = BannerPreference.Read(store.FilePath);
@@ -147,7 +148,18 @@ internal sealed partial class LauncherWindow : Window
             UpdateTimer();
         };
         Loaded += (_, _) => _quietRefresh.Start();
-        Closed += (_, _) => _quietRefresh.Stop();
+        nint handle = 0;
+        SourceInitialized += (_, _) =>
+        {
+            handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            System.Threading.Volatile.Write(ref _editorHandle, handle);
+        };
+        Closed += (_, _) =>
+        {
+            System.Threading.Interlocked.CompareExchange(ref _editorHandle, 0, handle);
+            _quietRefresh.Stop();
+            ClearRunningPreview();
+        };
         IsVisibleChanged += (_, _) =>
         {
             if (!IsVisible) ClearRunningPreview();
@@ -204,10 +216,17 @@ internal sealed partial class LauncherWindow : Window
         catch (Exception) { return null; }
     }
 
+    private BitmapSource? EntryImage(LauncherEntry entry) =>
+        entry.Kind != "control" && (entry.IconPath == "graphite:app" || entry.Kind == "editor" ||
+            GraphiteIcons.Coloured && (entry.IconPath.StartsWith("graphite:", StringComparison.Ordinal) ||
+                entry.IconPath.StartsWith("Assets/Graphite/", StringComparison.OrdinalIgnoreCase)))
+            ? RunningBand.ArtworkFor(new(entry, null))
+            : PreviewFor(ControlPresets.Preview(entry));
+
     private DockPanel Row(LauncherEntry entry)
     {
         var panel = new DockPanel { Margin = new Thickness(3, 3, 3, 3) };
-        panel.Children.Add(new Image { Width = 20, Height = 20, Source = PreviewFor(ControlPresets.Preview(entry)),
+        panel.Children.Add(new Image { Width = 20, Height = 20, Source = EntryImage(entry),
             Margin = new Thickness(0, 0, 12, 0) });
         panel.Children.Add(new TextBlock { Text = string.IsNullOrWhiteSpace(entry.Name) ? "New shortcut" : entry.Name,
             TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
@@ -307,7 +326,7 @@ internal sealed partial class LauncherWindow : Window
             _apps.FirstOrDefault(x => x.AppID == entry.Target) is { } app) Catalog.SelectedItem = app;
         IconPath.Text = entry.IconPath;
         Art.SelectedItem = IconName(entry);
-        Preview.Source = PreviewFor(ControlPresets.Preview(entry));
+        Preview.Source = EntryImage(entry);
         _updating = false;
     }
 
@@ -333,8 +352,8 @@ internal sealed partial class LauncherWindow : Window
             strip.ToolTip = entry.Name;
             ((TextBlock)row.Children[1]).Text = string.IsNullOrWhiteSpace(entry.Name) ? "New shortcut" : entry.Name;
         }
-        if (ControlPresets.Preview(previous) != ControlPresets.Preview(entry))
-            ((Image)row.Children[0]).Source = strip.Source = PreviewFor(ControlPresets.Preview(entry));
+        if (previous.Target != entry.Target || previous.Kind != entry.Kind || ControlPresets.Preview(previous) != ControlPresets.Preview(entry))
+            ((Image)row.Children[0]).Source = strip.Source = EntryImage(entry);
         if (_tab == 0) DrawRunningPreview();
         if (display) Display();
     }
@@ -349,9 +368,9 @@ internal sealed partial class LauncherWindow : Window
             kind = Path.IsPathFullyQualified(Environment.ExpandEnvironmentVariables(target)) ? "path" : "appId";
         Update(item with { Name = Label.Text.Trim(), Target = target, IconPath = IconPath.Text.Trim(), Kind = kind }, false);
         Heading.Text = Label.Text;
-        if (sender == IconPath)
+        if (sender == IconPath || sender == Target)
         {
-            Preview.Source = PreviewFor(ControlPresets.Preview(Entries[Rows.SelectedIndex]));
+            Preview.Source = EntryImage(Entries[Rows.SelectedIndex]);
             _updating = true;
             Art.SelectedItem = IconName(Entries[Rows.SelectedIndex]);
             _updating = false;
@@ -464,7 +483,7 @@ internal sealed partial class LauncherWindow : Window
             Surface: AppearanceTone.SelectedValue as string ?? "Graphite", CompactBatteries: CompactBatterySwitch.IsChecked == true,
             BannerSeconds: (int)BannerTimeSlider.Value, CustomColor: CustomColor.Text.Trim()), new(_rules, StringComparer.OrdinalIgnoreCase), true,
             CloseToTraySwitch.IsChecked == true, ReadHotkeys(), RunningSwitch.IsChecked == true,
-            HardwareSwitch.IsChecked == true, RunningLabels.IsChecked == true);
+            RunningLabels.IsChecked == true);
 
     private void BannerChanged(object sender, RoutedEventArgs e) { _bannerChanged = true; Status.Text = "Unsaved changes"; }
     private void RefreshQuietMode()
@@ -525,7 +544,6 @@ internal sealed partial class LauncherWindow : Window
             LoadAutomation(config.Hotkeys ?? new());
             RunningSwitch.IsChecked = config.RunningApps;
             RunningLabels.IsChecked = config.RunningLabels;
-            HardwareSwitch.IsChecked = config.HardwareAcceleration;
             LoadAppearance(config.Appearance ?? new());
             BannerSwitch.IsChecked = profile.NotificationBanners;
             _pendingPreset = profile; _bannerChanged = false;
@@ -541,7 +559,7 @@ internal sealed partial class LauncherWindow : Window
         catch (Exception ex) { Status.Text = ex.Message; }
     }
 
-    private void Save(object sender, RoutedEventArgs e)
+    private async void Save(object sender, RoutedEventArgs e)
     {
         try
         {
@@ -596,9 +614,27 @@ internal sealed partial class LauncherWindow : Window
             Status.Text = "Changes applied.";
             if (LauncherSession.Current is not null && config.Hotkeys is { } shortcuts)
             {
-                HotkeyService.Apply(shortcuts);
+                var reconcile = HotkeyTab.IsChecked == true || _shortcutChanged;
+                _shortcutChanged = false;
+                if (!shortcuts.Enabled) HotkeyService.Apply(shortcuts);
+                if (reconcile)
+                {
+                    SaveButton.IsEnabled = false;
+                    try { await DesktopMigration.StopOriginalAsync(); }
+                    catch (Exception ex)
+                    {
+                        RefreshAutomation();
+                        HotkeyStatus.Text = ex.Message;
+                        Status.Text = "Settings saved. Original script still running.";
+                        return;
+                    }
+                    finally { SaveButton.IsEnabled = true; }
+                }
+                if (shortcuts.Enabled && LauncherSession.Current is { Quitting: false })
+                    HotkeyService.Apply(shortcuts);
                 RefreshAutomation();
                 if (HotkeyService.Error is string error) Status.Text = error;
+                else if (reconcile) Status.Text = HotkeyService.Running ? "Shortcut script running." : "Shortcut script off.";
             }
 
         }

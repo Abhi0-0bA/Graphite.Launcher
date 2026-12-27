@@ -47,7 +47,10 @@ internal static class MediaApp
 
     internal static async Task<IconInfo> IconAsync(MediaSource source, string mark)
     {
-        if (mark.Length > 0) return GraphiteIcons.For("graphite:" + mark);
+        // The packaged Spotify tile has a solid green background. Use the transparent mark.
+        if (source.ExecutableName == "spotify.exe" || mark == "spotify")
+            return GraphiteIcons.For("graphite:spotify");
+        if (!GraphiteIcons.Coloured && mark.Length > 0) return GraphiteIcons.For("graphite:" + mark);
         if (source.Id.Length > 0)
         {
             try

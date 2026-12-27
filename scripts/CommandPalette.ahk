@@ -6,6 +6,7 @@
 winTarget := A_Args.Length >= 1 ? A_Args[1] : "Palette"
 fileTarget := A_Args.Length >= 2 ? A_Args[2] : "Files"
 customPath := A_Args.Length >= 3 ? A_Args[3] : ""
+managerPresses := 0
 if A_Args.Length >= 4 {
     owner := DllCall("OpenProcess", "UInt", 0x100000, "Int", 0, "UInt", Integer(A_Args[4]), "Ptr")
     if !owner
@@ -21,6 +22,8 @@ CheckOwner() {
 
 #HotIf fileTarget != "Explorer"
 #e::{
+    global managerPresses
+    managerPresses += 1
     FocusOrOpenManager()
     KeyWait "e"
 }
@@ -35,9 +38,7 @@ FocusOrOpenManager() {
             try {
                 if (WinGetExStyle(hwnd) & 0x80) || DllCall("GetWindow", "Ptr", hwnd, "UInt", 4, "Ptr")
                     continue
-                if WinGetMinMax(hwnd) = -1
-                    WinRestore hwnd
-                WinActivate hwnd
+                FocusWindow(hwnd)
                 return
             } catch TargetError {
                 continue
@@ -55,31 +56,60 @@ FocusOrOpenManager() {
 
 ; Leave Win combinations untouched. Use the registered URI instead of
 ; injecting a Space into whatever application happens to have focus.
+#MaxThreadsPerHotkey 1
 #HotIf winTarget = "Palette"
-*~LWin::Send "{Blind}{vkE8}"
-*~RWin::Send "{Blind}{vkE8}"
-*~LWin Up::OpenOnSoloTap("LWin")
-*~RWin Up::OpenOnSoloTap("RWin")
+*~LWin::WaitForWinTap("LWin")
+*~RWin::WaitForWinTap("RWin")
 #HotIf
 
-OpenOnSoloTap(key) {
-    static lastRequest := 0
-    if A_PriorKey != key
-        return
-    if ProcessExist("Microsoft.CmdPal.UI.exe") {
-        if FocusVisiblePalette()
-            return
+WaitForWinTap(key) {
+    global managerPresses
+    before := managerPresses
+    ; Pass keys through, collect no text, and stop on the first other key-down.
+    ; A_PriorKey alone loses the chord when the other key is released first.
+    chord := InputHook("V L0 I1")
+    chord.KeyOpt("{All}", "E")
+    chord.KeyOpt("{vkE8}", "-E")
+    chord.Start()
+    try {
+        Send "{Blind}{vkE8}"
+        modified := GetKeyState("Ctrl", "P") || GetKeyState("Alt", "P")
+            || GetKeyState("Shift", "P") || GetKeyState(key = "LWin" ? "RWin" : "LWin", "P")
+        quick := KeyWait(key, "T0.4")
+        solo := quick && !modified && chord.InProgress && before = managerPresses
+    } finally {
+        chord.Stop()
+    }
+    if !quick
+        KeyWait key
+    else if solo && A_PriorKey = key
+        OpenOnSoloTap()
+}
 
-        ; URI activation can be asynchronous. Avoid another shell launch
-        ; while the first request is still showing the palette.
-        elapsed := A_TickCount - lastRequest
-        if lastRequest && elapsed >= 0 && elapsed < 1000
-            return
-        try {
-            Run "x-cmdpal://"
-            lastRequest := A_TickCount
-            return
-        }
+FocusWindow(hwnd) {
+    if WinActive(hwnd)
+        return
+    if WinGetMinMax(hwnd) = -1
+        WinRestore hwnd
+    if !WinActive(hwnd)
+        WinActivate hwnd
+}
+
+OpenOnSoloTap() {
+    static lastRequest := 0
+    if FocusVisiblePalette() {
+        lastRequest := 0
+        return
+    }
+
+    ; Only use the URI when no palette window can be focused.
+    elapsed := A_TickCount - lastRequest
+    if lastRequest && elapsed >= 0 && elapsed < 1000
+        return
+    try {
+        Run "x-cmdpal://"
+        lastRequest := A_TickCount
+        return
     }
     Send "^{Esc}"
 }
@@ -92,13 +122,12 @@ FocusVisiblePalette() {
             ; still reporting WS_VISIBLE, so never activate a cloaked HWND.
             if WinGetTitle(hwnd) != "Command Palette"
                 continue
-            if !DllCall("IsWindowVisible", "Ptr", hwnd, "Int") || WinGetMinMax(hwnd) = -1
+            if !DllCall("IsWindowVisible", "Ptr", hwnd, "Int")
                 continue
             cloaked := 0
             if DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", hwnd, "UInt", 14, "UInt*", &cloaked, "UInt", 4, "Int") != 0 || cloaked
                 continue
-            if !WinActive(hwnd)
-                WinActivate hwnd
+            FocusWindow(hwnd)
             return true
         } catch TargetError {
             continue

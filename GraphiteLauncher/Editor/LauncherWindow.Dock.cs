@@ -13,10 +13,10 @@ internal sealed partial class LauncherWindow
 {
     private int _previewGeneration;
     private System.Collections.Generic.List<RunningWindow> _windows = [];
-    private readonly System.Collections.Generic.Dictionary<string, System.Windows.Media.Imaging.BitmapSource> _appIcons = new();
 
     private void ClearRunningPreview()
     {
+        WindowChanges.Unsubscribe(UpdateRunningPreview);
         _previewGeneration++;
         _windows.Clear();
         RunningStrip.Children.Clear();
@@ -29,12 +29,18 @@ internal sealed partial class LauncherWindow
         else DrawRunningPreview();
     }
 
-    private async void RefreshRunning(object sender, RoutedEventArgs e)
+    private void RefreshRunning(object sender, RoutedEventArgs e)
     {
         ClearRunningPreview();
         DrawRunningPreview();
-        if (RunningSwitch.IsChecked != true || !IsVisible || RunningTab.IsChecked != true) return;
-        int version = _previewGeneration;
+        if (!IsVisible || RunningTab.IsChecked != true) return;
+        WindowChanges.Subscribe(UpdateRunningPreview);
+        UpdateRunningPreview();
+    }
+
+    private async void UpdateRunningPreview()
+    {
+        int version = ++_previewGeneration;
         try
         {
             var windows = await Task.Run(WindowFocus.Windows);
@@ -49,28 +55,12 @@ internal sealed partial class LauncherWindow
     {
         RunningStrip.Children.Clear();
         if (_tab != 0 || RunningTab.IsChecked != true) return;
-        var slots = RunningBand.Merge(_lists[0], _windows);
+        var slots = RunningBand.Merge(_lists[0], _windows, RunningSwitch.IsChecked == true);
         foreach (var slot in slots)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 0, 8, 0),
                 ToolTip = slot.Window?.Caption ?? slot.Name };
-            var icon = slot.Pin?.IconPath ?? "graphite:app";
-            var path = slot.Window?.Path ?? slot.Pin?.Target;
-            var image = PreviewFor(icon);
-            if (icon == "graphite:app" && path != null && path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-            {
-                try
-                {
-                    if (!_appIcons.TryGetValue(path, out var cached))
-                    {
-                        var native = ShellAppIdentity.ExecutableIcon(Environment.ExpandEnvironmentVariables(path));
-                        if (_appIcons.Count >= 64) _appIcons.Clear();
-                        if (native != null) _appIcons[path] = cached = ManagedTraySession.Grayscale(native);
-                    }
-                    image = cached ?? image;
-                }
-                catch (Exception) { }
-            }
+            var image = RunningBand.ArtworkFor(slot);
             row.Children.Add(new Image { Source = image, Width = 21, Height = 21 });
             if (RunningLabels.IsChecked == true)
                 row.Children.Add(new TextBlock { Text = slot.Name, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(7,0,0,0) });

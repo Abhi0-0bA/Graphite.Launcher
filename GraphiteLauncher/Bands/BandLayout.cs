@@ -18,6 +18,7 @@ internal sealed class BandLayout(WrappedDockItem band, string prefix)
     private readonly Dictionary<ListItem, LauncherEntry> _settings = [];
     private List<(LauncherEntry Entry, ListItem Item)> _ordered = [];
     private (ListItem Item, string Value)[] _devices = [];
+    private bool? _coloured;
     private bool _compactBatteries;
     private string _batteryGlyph = "battery";
     private string? _renderedBattery;
@@ -35,6 +36,11 @@ internal sealed class BandLayout(WrappedDockItem band, string prefix)
     {
         lock (_gate)
         {
+            if (_coloured != GraphiteIcons.Coloured)
+            {
+                _coloured = GraphiteIcons.Coloured;
+                _liveIcons.Clear();
+            }
             _ordered = [];
             _compactBatteries = store.Appearance.CompactBatteries;
             _settings.Clear();
@@ -48,7 +54,8 @@ internal sealed class BandLayout(WrappedDockItem band, string prefix)
 
                 var item = find(entry.Target);
                 var command = (BandCommand)item.Command!;
-                _liveIcons.TryAdd(item, (IconInfo)command.Icon!);
+                if (!_liveIcons.ContainsKey(item))
+                    _liveIcons[item] = GraphiteIcons.For("graphite:" + command.Glyph);
                 _values.TryAdd(item, item.Title);
                 command.Name = entry.Name;
                 _settings[item] = entry;

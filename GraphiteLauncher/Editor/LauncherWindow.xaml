@@ -207,8 +207,8 @@
                     <Border Style="{StaticResource Surface}">
                         <StackPanel>
                             <DockPanel>
-                                <CheckBox x:Name="HotkeySwitch" DockPanel.Dock="Right" Style="{StaticResource FeatureSwitch}" Click="FeatureChanged" AutomationProperties.Name="Windows key shortcuts"/>
-                                <TextBlock Text="Windows key shortcuts" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center"/>
+                                <CheckBox x:Name="HotkeySwitch" DockPanel.Dock="Right" Style="{StaticResource FeatureSwitch}" Click="ShortcutSwitchChanged" AutomationProperties.Name="Graphite shortcut script"/>
+                                <TextBlock Text="Graphite shortcut script" FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center"/>
                             </DockPanel>
                             <TextBlock x:Name="HotkeyStatus" TextWrapping="Wrap" Style="{StaticResource Caption}"/>
                             <WrapPanel Margin="0,8,0,0">
@@ -236,7 +236,7 @@
                                 <Button DockPanel.Dock="Right" Content="Browse…" Click="PickManager" Margin="8,0,0,0"/>
                                 <TextBox x:Name="ManagerPath" IsReadOnly="True" AutomationProperties.Name="Custom application"/>
                             </DockPanel>
-                            <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Text="Save to apply these shortcuts while Graphite runs. Turning them off restores the Windows defaults."/>
+                            <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Text="Save changes to start or stop Graphite’s shortcuts. Saving here also tries to close the original Command Palette.ahk. Other scripts are left alone."/>
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource Surface}">
@@ -365,7 +365,7 @@
                 <StackPanel x:Name="ThemesPage">
 <Border Background="#222326" CornerRadius="12" Padding="20"><StackPanel><DockPanel Margin="0,0,0,10">
                             <ComboBox x:Name="AppearanceTone" DockPanel.Dock="Right" Width="145" SelectedValuePath="Tag" AutomationProperties.Name="Surface color">
-                                <ComboBoxItem Content="Graphite" Tag="Graphite"/><ComboBoxItem Content="Charcoal" Tag="Charcoal"/><ComboBoxItem Content="Slate" Tag="Slate"/><ComboBoxItem Content="Custom" Tag="Custom"/>
+                                <ComboBoxItem Content="Graphite" Tag="Graphite"/><ComboBoxItem Content="Charcoal" Tag="Charcoal"/><ComboBoxItem Content="Coloured" Tag="Coloured"/><ComboBoxItem Content="Slate" Tag="Slate"/><ComboBoxItem Content="Custom" Tag="Custom"/>
                             </ComboBox>
                             <TextBlock Text="Surface color" VerticalAlignment="Center"/>
                         </DockPanel>
@@ -412,11 +412,6 @@
                 <Button x:Name="MoreSenders" Content="Show more apps" Click="ShowMoreSenders" Visibility="Collapsed" Margin="0,8"/>
                 </StackPanel>
                 <StackPanel x:Name="ExperimentalPage">
-                    <Border Style="{StaticResource Surface}"><DockPanel>
-                        <CheckBox x:Name="HardwareSwitch" DockPanel.Dock="Right" Style="{StaticResource FeatureSwitch}" Click="FeatureChanged" AutomationProperties.Name="Hardware acceleration"/>
-                        <StackPanel><TextBlock Text="Hardware acceleration" FontSize="16" FontWeight="SemiBold"/>
-                        <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Text="Graphite uses software rendering by default. Enable this to let WPF use the GPU when available."/></StackPanel>
-                    </DockPanel></Border>
                 <TextBlock Text="Experimental features" FontSize="16" FontWeight="SemiBold" Margin="0,8,0,10"/>
                 <Border Background="#222326" CornerRadius="12" Padding="20,16">
                     <DockPanel>
