@@ -46,6 +46,17 @@ internal sealed partial class ManagedTraySession : IDisposable
 
     private static string Key(NotifyIcon icon) => $"{icon.HWnd}:{icon.UID}:{icon.GUID:D}";
 
+    internal bool Activate(Models.LauncherEntry entry)
+    {
+        if (_disposed) return false;
+        var target = Environment.ExpandEnvironmentVariables(entry.Target);
+        var matches = _area.TrayIcons.Where(x => !x.IsHidden && x.HWnd != 0 &&
+            (entry.Kind == "path" ? string.Equals(x.Path, target, StringComparison.OrdinalIgnoreCase)
+             : WindowFocus.MatchesWindow(x.HWnd, entry))).Take(2).ToArray();
+        if (matches.Length != 1) return false;
+        return Invoke(new TrayEntry(entry.Name, "", matches[0].Path ?? "", matches[0].Icon, Key(matches[0])), false);
+    }
+
     internal bool Invoke(TrayEntry entry, bool menu)
     {
         if (_disposed || entry.LiveId is null) return false;

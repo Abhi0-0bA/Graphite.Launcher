@@ -22,6 +22,16 @@ var apps = AppDiscovery.ParseApps("""
 """);
 Check(apps.Count == 5, "Malformed catalog entries do not discard valid entries");
 
+var orderedDefaults = LauncherPresets.Defaults([new("Terminal", "terminal"), new("Claude", "claude"), new("Apple Music", "music")]);
+Check(orderedDefaults.Select(x => x.Name).SequenceEqual(["Browser", "Windows Terminal", "Claude", "Apple Music", "File Explorer"]),
+    "New profiles prefer installed AI and music apps in the requested order");
+Check(ControlPresets.SystemInfo.Select(x => x.Target).SequenceEqual(["system.tray", "system.wifi", "system.bluetooth",
+    "system.battery", "system.clock", "system.notifications"]), "System Band has six ordered defaults");
+Check(BatteryEstimate.Format(false, TimeSpan.FromMinutes(75), 40000, -10000, 80, 0) == "1h 15m", "Windows runtime takes priority");
+Check(BatteryEstimate.Format(false, TimeSpan.MaxValue, 40000, -10000, 80, 0) == "≈ 4h 00m", "Discharge-rate fallback");
+Check(BatteryEstimate.Format(true, default, null, null, 80, 1000) == "Not discharging", "AC resets discharge samples");
+Check(BatteryEstimate.Format(false, default, null, null, 80, 2000) == "No rate data" &&
+    BatteryEstimate.Format(false, default, null, null, 79, 182000) == "≈ 3h 57m", "Estimate from observed percentage drop");
 var entries = new List<LauncherEntry>
 {
     new("terminal", "Windows Terminal", "appId", "", "terminal.ico"),
@@ -180,7 +190,14 @@ try
     store.Load();
     Check(store.Error is null && store.Appearance.BannerSeconds == 4, "Legacy settings get a four-second countdown");
     File.WriteAllText(path, snapshot);
-    foreach (var invalid in new[] { v3 with { Media = [ControlPresets.SystemInfo[0]] },
+    var extras = v3 with { Widgets = new(true, true, true, true, 75, 100, 150, ["palette"]),
+        HardwareAcceleration = false, RunningApps = true, Appearance = new(Surface: "Custom", CustomColor: "#204060") };
+    store.Save(extras, File.ReadAllText(store.FilePath));
+    store.Load();
+    Check(store.Widgets is { Media: true, Game: true, Cluster: true, Visualizer: true, ClusterSize: 150 } &&
+        store.RunningApps && !store.HardwareAcceleration && store.Appearance.CustomColor == "#204060", "Widget and render settings round-trip");
+    store.Save(v3, File.ReadAllText(store.FilePath));
+    foreach (var invalid in new[] { v3 with { Widgets = new(GameSize: 0) }, v3 with { Appearance = new(CustomColor: "#XYZ123") }, v3 with { Media = [ControlPresets.SystemInfo[0]] },
         v3 with { Media = [ControlPresets.Media[0], ControlPresets.Media[0] with { Id = "repeat" }] } })
     {
         try { store.Save(invalid, snapshot); throw new InvalidOperationException("Unexpected control accepted"); }

@@ -19,6 +19,11 @@ public class Program
     public static void Main(string[] args)
     {
 #if DEBUG
+        if (args is ["--check-features"])
+        {
+            Desktop.Dispatcher.Invoke(DesktopChecks.CheckFeatures);
+            return;
+        }
         if (args is ["--check-desktop"])
         {
             DesktopChecks.Run();

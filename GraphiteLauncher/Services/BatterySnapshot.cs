@@ -6,7 +6,7 @@ using Windows.System.Power;
 
 namespace GraphiteLauncher.Services;
 
-internal sealed record BatterySnapshot(int? Percent, string Status, string Remaining, int? Health, int? FullCapacity, int? DesignCapacity, int? RemainingCapacity)
+internal sealed record BatterySnapshot(int? Percent, string Status, string Remaining, int? Health, int? FullCapacity, int? DesignCapacity, int? RemainingCapacity, bool? Saver = null)
 {
     internal static int? HealthPercent(int? full, int? design) => full >= 0 && design > 0
         ? (int)Math.Round(full.Value * 100d / design.Value) : null;
@@ -21,18 +21,21 @@ internal sealed record BatterySnapshot(int? Percent, string Status, string Remai
         int percent = Math.Clamp(PowerManager.RemainingChargePercent, 0, 100);
         bool plugged = PowerManager.PowerSupplyStatus != PowerSupplyStatus.NotPresent;
         string state = status == BatteryStatus.Charging ? "Charging" : plugged ? "Plugged in" : "On battery";
-        var remaining = PowerManager.RemainingDischargeTime;
-        string time = plugged ? "Not discharging" : remaining > TimeSpan.Zero && remaining < TimeSpan.FromDays(7)
-            ? $"{(int)remaining.TotalHours}h {remaining.Minutes:00}m" : "Estimating…";
-        int? full = null, design = null, capacity = null;
+        TimeSpan remaining = default;
+        try { remaining = PowerManager.RemainingDischargeTime; } catch (Exception) { }
+        int? full = null, design = null, capacity = null, rate = null;
         try
         {
             var report = Battery.AggregateBattery.GetReport();
+            rate = report.ChargeRateInMilliwatts;
             full = report.FullChargeCapacityInMilliwattHours;
             design = report.DesignCapacityInMilliwattHours;
             capacity = report.RemainingCapacityInMilliwattHours;
         }
         catch (Exception) { /* Hardware may not publish detailed capacity data. */ }
-        return new(percent, state, time, HealthPercent(full, design), full, design, capacity);
+        var time = BatteryEstimate.Format(plugged, remaining, capacity, rate, percent, Environment.TickCount64);
+        bool? saver = null;
+        try { saver = PowerManager.EnergySaverStatus == EnergySaverStatus.On; } catch (Exception) { }
+        return new(percent, state, time, HealthPercent(full, design), full, design, capacity, saver);
     }
 }

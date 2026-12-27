@@ -54,6 +54,32 @@ internal sealed class BatterySummaryView : StackPanel
         var capacity = Metric("Full charge capacity", BatterySnapshot.Capacity(battery.FullCapacity));
         capacity.Margin = new Thickness(5, 0, 0, 0); Grid.SetColumn(capacity, 1); metrics.Children.Add(capacity);
         Children.Add(metrics);
+        if (battery.Percent != null)
+        {
+            var row = new DockPanel { Margin = new Thickness(2, 12, 2, 0) };
+            var saver = new CheckBox { IsChecked = battery.Saver == true, VerticalAlignment = VerticalAlignment.Center,
+                ToolTip = "Use Windows Quick Settings to change Energy saver" };
+            saver.SetResourceReference(StyleProperty, "QuietToggleStyle");
+            System.Windows.Automation.AutomationProperties.SetName(saver, "Energy saver");
+            saver.Click += async (_, _) =>
+            {
+                var enable = saver.IsChecked == true;
+                saver.IsEnabled = false;
+                try
+                {
+                    if (await System.Threading.Tasks.Task.Run(() => EnergySaverShortcut.Set(enable))) return;
+                }
+                catch (Exception) { }
+                finally { saver.IsEnabled = true; }
+                saver.IsChecked = battery.Saver == true;
+                try { Bands.BandCommand.Open("ms-settings:batterysaver"); }
+                catch (Exception ex) { MessageBox.Show(ex.Message, "Energy saver"); }
+            };
+            DockPanel.SetDock(saver, Dock.Right);
+            row.Children.Add(saver);
+            row.Children.Add(new TextBlock { Text = "Energy saver", VerticalAlignment = VerticalAlignment.Center });
+            Children.Add(row);
+        }
         if (battery.DesignCapacity is >= 0 || battery.RemainingCapacity is >= 0)
             Children.Add(new TextBlock { Text = $"Design: {BatterySnapshot.Capacity(battery.DesignCapacity)}   ·   Remaining: {BatterySnapshot.Capacity(battery.RemainingCapacity)}",
                 Margin = new Thickness(2, 13, 0, 0), Foreground = Brushes.LightGray, FontSize = 12, TextWrapping = TextWrapping.Wrap });

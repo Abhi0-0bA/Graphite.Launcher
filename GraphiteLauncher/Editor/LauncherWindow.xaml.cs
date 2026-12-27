@@ -54,6 +54,38 @@ internal sealed partial class LauncherWindow : Window
     private static LauncherWindow? _active;
     private static bool _playedIntro;
     private bool _closeToTray;
+    internal static void CatalogUpdated(string before, string after, LauncherConfiguration updated)
+    {
+        if (_active is not { } editor || editor._snapshot != before || editor._pendingPreset != null) return;
+        var previous = System.Text.Json.JsonSerializer.Deserialize(before, LauncherJsonContext.Default.LauncherConfiguration)!;
+        if (editor._lists[0].SequenceEqual(previous.Launchers)) editor._lists[0] = [.. updated.Launchers];
+        else if (previous.Launchers.SequenceEqual(LauncherPresets.Defaults([])))
+        {
+            for (int i = 0; i < editor._lists[0].Count; i++)
+            {
+                var item = editor._lists[0][i];
+                int index = previous.Launchers.FindIndex(x => x.Id == item.Id);
+                if (index >= 0 && item == previous.Launchers[index])
+                    editor._lists[0][i] = updated.Launchers[index];
+            }
+        }
+        editor._snapshot = after;
+        editor.Rebuild(editor.Rows.SelectedIndex);
+        editor.PopulateShortcuts();
+    }
+
+    internal static void Pinned(string before, LauncherEntry entry)
+    {
+        if (_active is not { } editor || editor._snapshot != before || editor._pendingPreset != null) return;
+        var previous = System.Text.Json.JsonSerializer.Deserialize(before, LauncherJsonContext.Default.LauncherConfiguration)!;
+        previous.Launchers.Add(entry);
+        var next = System.Text.Json.JsonSerializer.Serialize(previous, LauncherJsonContext.Default.LauncherConfiguration);
+        editor._lists[0].Add(entry);
+        editor._snapshot = next;
+        if (editor._tab == 0) editor.Rebuild(editor.Rows.SelectedIndex);
+        editor.PopulateShortcuts();
+    }
+
     internal static void CloseActive() => _active?.Close();
 
     internal static void Open(string path, bool modal)
@@ -72,7 +104,7 @@ internal sealed partial class LauncherWindow : Window
             _active.Closing += (_, e) =>
             {
                 if (LauncherSession.Current is not { Quitting: false } session || _active is null) return;
-                if (!_active._closeToTray) { session.Quit(); return; }
+                if (!_active._closeToTray) { e.Cancel = true; _active.Hide(); session.RequestQuit(); return; }
                 e.Cancel = true;
                 _active.Hide();
             };
@@ -95,7 +127,7 @@ internal sealed partial class LauncherWindow : Window
     {
         InitializeComponent();
         _store = store;
-        _lists = [store.MainWithEditor(store.Load()), [.. store.Media], [.. store.SystemInfo]];
+        _lists = [store.MainWithEditor(store.Load(deferDiscovery: true)), [.. store.Media], [.. store.SystemInfo]];
         if (store.Error != null) throw new InvalidDataException(store.Error);
         _rules = new(store.Senders, StringComparer.OrdinalIgnoreCase);
         SenderSort.SelectedIndex = 0;
@@ -105,6 +137,7 @@ internal sealed partial class LauncherWindow : Window
         HideTaskbarSwitch.IsChecked = _taskbarEnabled = store.HideTaskbar;
         CloseToTraySwitch.IsChecked = _closeToTray = store.CloseToTray;
         LoadAutomation(store.Hotkeys);
+        LoadExtras(store.RunningApps, store.HardwareAcceleration, store.Widgets);
         LoadAppearance(store.Appearance);
         BannerSwitch.IsChecked = BannerPreference.Read(store.FilePath);
         RefreshQuietMode();
@@ -130,6 +163,8 @@ internal sealed partial class LauncherWindow : Window
         _updating = true;
         Catalog.ItemsSource = new[] { new RegisteredApp(_apps.Length == 0 ? "No installed apps found" : "Choose installed app…", "") }.Concat(_apps);
         _updating = false;
+        if (_lists[0].SequenceEqual(LauncherPresets.Defaults([])) && _apps.Length > 0)
+            _lists[0] = LauncherPresets.Defaults(_apps);
         foreach (var list in _lists) TargetResolver.ResolveMissing(list, _apps);
         if (NotificationsTab.IsChecked == true) RenderSenders();
         Display();
@@ -172,6 +207,8 @@ internal sealed partial class LauncherWindow : Window
         ThemesPage.Visibility = sender == ThemesTab ? Visibility.Visible : Visibility.Collapsed;
         NotificationsPage.Visibility = sender == NotificationsTab ? Visibility.Visible : Visibility.Collapsed;
         ExperimentalPage.Visibility = sender == ExperimentalTab ? Visibility.Visible : Visibility.Collapsed;
+        WidgetsPage.Visibility = sender == WidgetsTab ? Visibility.Visible : Visibility.Collapsed;
+        if (sender == WidgetsTab) PopulateShortcuts();
         SettingsPanel.ScrollToTop();
         if (sender == NotificationsTab) RefreshSenders(sender, e);
         if (sender == ThemesTab) PreviewTheme();
@@ -378,6 +415,7 @@ internal sealed partial class LauncherWindow : Window
 
     private void LoadAppearance(AppearanceSettings appearance)
     {
+        CustomColor.Text = appearance.CustomColor;
         AppearanceTone.SelectedValue = appearance.Surface;
         MenuOpacitySlider.Value = appearance.MenuOpacity;
         BannerOpacitySlider.Value = appearance.BannerOpacity;
@@ -392,8 +430,9 @@ internal sealed partial class LauncherWindow : Window
         LiveTraySwitch.IsChecked == true, HideTaskbarSwitch.IsChecked == true,
         new AppearanceSettings((int)MenuOpacitySlider.Value, (int)BannerOpacitySlider.Value, (int)CornerSlider.Value,
             Surface: AppearanceTone.SelectedValue as string ?? "Graphite", CompactBatteries: CompactBatterySwitch.IsChecked == true,
-            BannerSeconds: (int)BannerTimeSlider.Value), new(_rules, StringComparer.OrdinalIgnoreCase), true,
-            CloseToTraySwitch.IsChecked == true, ReadHotkeys());
+            BannerSeconds: (int)BannerTimeSlider.Value, CustomColor: CustomColor.Text.Trim()), new(_rules, StringComparer.OrdinalIgnoreCase), true,
+            CloseToTraySwitch.IsChecked == true, ReadHotkeys(), RunningSwitch.IsChecked == true,
+            HardwareSwitch.IsChecked == true, ReadWidgets());
 
     private void BannerChanged(object sender, RoutedEventArgs e) { _bannerChanged = true; Status.Text = "Unsaved changes"; }
     private void RefreshQuietMode()
@@ -452,6 +491,7 @@ internal sealed partial class LauncherWindow : Window
             LiveTraySwitch.IsChecked = config.LiveTrayEnabled; HideTaskbarSwitch.IsChecked = config.HideTaskbar;
             CloseToTraySwitch.IsChecked = config.CloseToTray;
             LoadAutomation(config.Hotkeys ?? new());
+            LoadExtras(config.RunningApps, config.HardwareAcceleration, config.Widgets ?? new());
             LoadAppearance(config.Appearance ?? new());
             BannerSwitch.IsChecked = profile.NotificationBanners;
             _pendingPreset = profile; _bannerChanged = false;
@@ -467,7 +507,7 @@ internal sealed partial class LauncherWindow : Window
         catch (Exception ex) { Status.Text = ex.Message; }
     }
 
-    private async void Save(object sender, RoutedEventArgs e)
+    private void Save(object sender, RoutedEventArgs e)
     {
         try
         {
@@ -477,7 +517,7 @@ internal sealed partial class LauncherWindow : Window
                 var entry = _lists[tab][i];
                 var file = Environment.ExpandEnvironmentVariables(entry.Target);
                 var problem = string.IsNullOrWhiteSpace(entry.Name) ? "Enter a display name."
-                    : string.IsNullOrWhiteSpace(file) ? "Choose an installed app or shortcut."
+                    : string.IsNullOrWhiteSpace(file) && !(entry.Kind == "appId" && entry.Id is "spotify" or "chatgpt") ? "Choose an installed app or shortcut."
                     : entry.Kind == "path" && (!Path.IsPathFullyQualified(file) || !File.Exists(file) ||
                         !(file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)))
                         ? "Choose an existing .exe or .lnk file."
@@ -501,8 +541,7 @@ internal sealed partial class LauncherWindow : Window
                 if (keys.WinE == "Custom" && (keys.CustomPath != _store.Hotkeys.CustomPath || !_store.Hotkeys.Enabled) &&
                     !Confirm("Enable Win + E for this executable?\n\n" + keys.CustomPath)) return;
             }
-            bool restart = _taskbarEnabled && !config.HideTaskbar && LauncherSession.Current is not null &&
-                Confirm("Restart Windows Explorer after restoring the taskbar? Open folder windows may close and file transfers may be interrupted. Choose No to restore the taskbar without restarting Explorer.");
+
             _store.Save(config, _snapshot);
             _closeToTray = config.CloseToTray;
             LauncherSession.Current?.SetTaskbar?.Invoke(config.HideTaskbar);
@@ -526,10 +565,7 @@ internal sealed partial class LauncherWindow : Window
                 RefreshAutomation();
                 if (HotkeyService.Error is string error) Status.Text = error;
             }
-            if (restart)
-            {
-                await TaskbarHiderService.RestartShell();
-            }
+
         }
         catch (Exception ex) { Status.Text = ex.Message; }
     }

@@ -30,10 +30,18 @@ internal sealed class QuickPanelData(PanelKind kind, MediaBand? media = null, Fu
     private string? _scanError;
     private WiFiAdapter? _adapter;
     private WiFiAvailableNetwork[] _networks = [];
+    internal string SettingsLabel => kind switch
+    {
+        PanelKind.Wifi => "Wi-Fi Settings", PanelKind.Bluetooth => "Bluetooth Settings",
+        PanelKind.Audio => "Sound Settings", PanelKind.Mixer => "Volume Mixer Settings",
+        PanelKind.Clock or PanelKind.ClockPicker => "Date & Time Settings",
+        PanelKind.Battery => "Battery Settings", _ => "Notification Settings",
+    };
+
     internal string Settings => kind switch
     {
         PanelKind.Audio => "ms-settings:sound", PanelKind.Mixer => "ms-settings:apps-volume", PanelKind.Wifi => "ms-settings:network-wifi",
-        PanelKind.Bluetooth => "ms-settings:bluetooth", PanelKind.Clock or PanelKind.ClockPicker => "ms-settings:dateandtime", PanelKind.Battery => "ms-settings:batterysaver-usagedetails", _ => "ms-settings:notifications",
+        PanelKind.Bluetooth => "ms-settings:bluetooth", PanelKind.Clock or PanelKind.ClockPicker => "ms-settings:dateandtime", PanelKind.Battery => "ms-settings:powersleep", _ => "ms-settings:notifications",
     };
     internal string Title => kind switch
     {

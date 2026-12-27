@@ -10,7 +10,12 @@ internal sealed record LauncherEntry(
 internal sealed record LauncherConfiguration(int Version, List<LauncherEntry> Launchers,
     List<LauncherEntry>? Media = null, List<LauncherEntry>? SystemInfo = null,
     bool LiveTrayEnabled = false, bool HideTaskbar = false, AppearanceSettings? Appearance = null, Dictionary<string, SenderRule>? Senders = null, bool EditorShortcutConfigured = false,
-    bool CloseToTray = true, HotkeySettings? Hotkeys = null);
+    bool CloseToTray = true, HotkeySettings? Hotkeys = null, bool RunningApps = false,
+    bool HardwareAcceleration = true, WidgetSettings? Widgets = null);
+
+internal sealed record WidgetSettings(bool Media = false, bool Visualizer = false, bool Game = false,
+    bool Cluster = false, int MediaSize = 100, int GameSize = 100, int ClusterSize = 100,
+    string[]? Shortcuts = null);
 
 internal sealed record HotkeySettings(bool Enabled = false, string WinKey = "Palette",
     string WinE = "Files", string CustomPath = "");
@@ -27,7 +32,7 @@ internal sealed record SenderRule(string Name, bool Enabled = true, bool Banner 
 }
 
 internal sealed record AppearanceSettings(int MenuOpacity = 92, int BannerOpacity = 88, int CornerRadius = 20,
-    int HoverDelay = 120, string Surface = "Graphite", bool CompactBatteries = true, int BannerSeconds = 4);
+    int HoverDelay = 120, string Surface = "Graphite", bool CompactBatteries = true, int BannerSeconds = 4, string CustomColor = "#1D1D1F");
 
 // Control targets are stable command suffixes. Empty artwork follows the current state.
 internal static class ControlPresets
@@ -41,11 +46,11 @@ internal static class ControlPresets
         Control("media.track", "Now playing")];
 
     internal static readonly LauncherEntry[] SystemInfo = [
-        Control("system.wifi", "Wi-Fi networks"), Control("system.bluetooth", "Bluetooth"),
-        Control("system.devices", "Device batteries"), Control("system.battery", "Battery usage"),
+        Control("system.tray", "System tray"), Control("system.wifi", "Wi-Fi networks"), Control("system.bluetooth", "Bluetooth"),
+        Control("system.battery", "Battery usage"),
         Control("system.clock", "Date and time"), Control("system.notifications", "Notification center")];
 
-    internal static readonly LauncherEntry[] SystemOptions = [.. SystemInfo, Control("system.tray", "System tray")];
+    internal static readonly LauncherEntry[] SystemOptions = [.. SystemInfo, Control("system.devices", "Device batteries")];
 
     internal static string Preview(LauncherEntry entry) =>
         entry.Kind != "control" || entry.IconPath.Length > 0 ? entry.IconPath : "graphite:" + (entry.Target switch

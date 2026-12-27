@@ -18,6 +18,57 @@ namespace GraphiteLauncher;
 // Non-interactive checks. No media keys, app launches, volume changes or live profile writes.
 internal static class DesktopChecks
 {
+    internal static void CheckFeatures()
+    {
+        var folder = Directory.CreateTempSubdirectory("GraphiteFeatures");
+        var path = Path.Combine(folder.FullName, "launchers.json");
+        try
+        {
+            var store = new ConfigurationStore(path);
+            var entries = store.Load(deferDiscovery: true);
+            if (entries.Count != 5 || store.RunningApps || !store.HardwareAcceleration ||
+                store.Widgets.Media || store.Widgets.Cluster || store.Widgets.Game)
+                throw new InvalidDataException("Feature defaults");
+            var editor = new LauncherWindow(store);
+            editor.WidgetsTab.IsChecked = true;
+            if (editor.WidgetsPage.Visibility != Visibility.Visible || editor.WidgetsPage.Children.Count != 4)
+                throw new InvalidDataException("Widget controls");
+            editor.ExperimentalTab.IsChecked = true;
+            editor.HardwareSwitch.IsChecked = false;
+            editor.RunningSwitch.IsChecked = true;
+            editor.AppearanceTone.SelectedValue = "Custom";
+            editor.CustomColor.Text = "#123456";
+            editor.SaveButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            store.Load(deferDiscovery: true);
+            if (!store.RunningApps || store.HardwareAcceleration || store.Appearance.CustomColor != "#123456")
+                throw new InvalidDataException(editor.Status.Text);
+            editor.Close();
+            Console.WriteLine("PASS: Editor and saved widget, theme and band options.");
+            using var parent = new System.Windows.Interop.HwndSource(new System.Windows.Interop.HwndSourceParameters("Widget test")
+                { WindowStyle = 0, Width = 768, Height = 512 });
+            using var game = new DesktopTile("test", folder.FullName, parent.Handle);
+            game.Attach("Game", game.Game(), 75, 0);
+            using var cluster = new DesktopTile("test2", folder.FullName, parent.Handle);
+            cluster.Attach("Apps", DesktopTile.Apps(store, entries), 150, 1);
+            if (!game.Alive || !cluster.Alive) throw new InvalidDataException("Child window unavailable");
+            Console.WriteLine("PASS: Game and app tiles attach to a hidden test window.");
+            foreach (PanelKind kind in Enum.GetValues<PanelKind>())
+            {
+                var panel = new QuickPanelWindow(kind);
+                if (!Equals(panel.SettingsAction.Content, new QuickPanelData(kind).SettingsLabel))
+                    throw new InvalidDataException("Missing settings label");
+                panel.Close();
+            }
+            CheckTray();
+            Console.WriteLine("PASS: Panel settings and tray layout.");
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+            if (!folder.EnumerateFileSystemInfos().Any()) folder.Delete();
+        }
+    }
+
     internal static void Run()
     {
         CheckStartup();
@@ -142,7 +193,7 @@ internal static class DesktopChecks
         foreach (bool visible in new[] { false, true, false })
         {
             layout.Apply([ControlPresets.SystemInfo[3] with { ShowLabel = visible },
-                ControlPresets.SystemInfo[2] with { ShowLabel = visible }], store,
+                ControlPresets.SystemOptions.Single(x => x.Target == "system.devices") with { ShowLabel = visible }], store,
                 target => target == "system.devices" ? devices : battery);
             if (band.Items.Length == 1) layout.Devices([device]);
             layout.Value(battery, "81%");
@@ -638,7 +689,7 @@ internal static class DesktopChecks
             save.Up.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
             save.SystemTab.IsChecked = true;
             if (save.Rows.Items.Count != 6) throw new InvalidDataException("System presets");
-            save.Preset.SelectedItem = "System tray";
+            save.Preset.SelectedItem = "Device batteries";
             save.AddButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
             save.Preset.SelectedItem = "Default browser";
             save.AddButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
@@ -665,15 +716,16 @@ internal static class DesktopChecks
                 updated[^1].IconPath != "graphite:firefox" || updated[0].Id != entries[1].Id)
                 throw new InvalidDataException($"Editor save: {save.Status.Text}");
             if (store.Media[0].Name != "Playback" || store.Media[0].IconPath != "graphite:spotify" ||
-                store.SystemInfo[^2].Target != "system.tray" || store.SystemInfo[^1].Kind != "browser" ||
+                store.SystemInfo[0].Target != "system.tray" || store.SystemInfo[^2].Target != "system.devices" || store.SystemInfo[^1].Kind != "browser" ||
                 !store.LiveTrayEnabled || store.HideTaskbar)
                 throw new InvalidDataException("Control configuration lost");
             using var media = new MediaBand();
             using var system = new SystemBand();
             media.Configure(store);
             system.Configure(store);
+            Console.WriteLine("PASS: Configured media and system bands on the UI thread.");
             if (media.Band.Items[0].Command?.Id != "org.graphite.launcher.media.toggle" ||
-                system.Band.Items[^2].Command?.Id != "org.graphite.launcher.system.tray" ||
+                system.Band.Items[0].Command?.Id != "org.graphite.launcher.system.tray" ||
                 system.Band.Items[^1].Command?.Id != "org.graphite.launcher.system.app.browser")
                 throw new InvalidDataException("Configured command identities");
             var profilePath = Path.Combine(folder.FullName, "preset.json");

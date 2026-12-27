@@ -13,7 +13,21 @@ internal static class AppDiscovery
 {
     // Get-StartApps uses the Windows shell's registered application catalog,
     // including packaged apps and conventional Start menu shortcuts.
+    private static readonly object Gate = new();
+    private static IReadOnlyList<RegisteredApp> _catalog = [];
+    private static long _expires;
     public static IReadOnlyList<RegisteredApp> Discover(int timeoutMs = 8000)
+    {
+        lock (Gate)
+        {
+            if (Environment.TickCount64 < _expires) return _catalog;
+            _catalog = ReadCatalog(timeoutMs);
+            _expires = Environment.TickCount64 + (_catalog.Count == 0 ? 1500 : 30000);
+            return _catalog;
+        }
+    }
+
+    private static IReadOnlyList<RegisteredApp> ReadCatalog(int timeoutMs)
     {
         var ps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),
             "System32", "WindowsPowerShell", "v1.0", "powershell.exe");

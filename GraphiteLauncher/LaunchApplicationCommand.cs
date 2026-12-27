@@ -25,6 +25,8 @@ internal sealed partial class LaunchApplicationCommand : InvokableCommand
         Icon = GraphiteIcons.For(entry.IconPath);
     }
 
+    internal bool Missing => _entry.Kind == "appId" && string.IsNullOrWhiteSpace(_entry.Target);
+
     public override ICommandResult Invoke()
     {
         try
@@ -49,7 +51,8 @@ internal sealed partial class LaunchApplicationCommand : InvokableCommand
                 _entry = current;
             }
             var launch = _entry.Kind == "browser" ? _entry with { Kind = "path", Target = LauncherPresets.BrowserPath() } : _entry;
-            ApplicationLauncher.FocusOrLaunch(launch, WindowFocus.TryFocus, ApplicationLauncher.Launch);
+            if (!WindowFocus.TryFocus(launch) && !Editor.TrayWindow.TryActivate(launch))
+                ApplicationLauncher.Launch(launch);
             return CommandResult.Dismiss();
         }
         catch (Exception ex) { return CommandResult.ShowToast($"{_entry.Name}: {ex.Message}"); }

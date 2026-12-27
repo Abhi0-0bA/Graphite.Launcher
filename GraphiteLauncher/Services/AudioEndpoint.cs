@@ -44,6 +44,50 @@ internal readonly record struct AudioEndpoint(bool Muted, int Percent)
         }
     }
 
+    [ComImport, Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IMeter { void GetPeakValue(out float value); }
+
+    [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IMeterDevice
+    {
+        void Activate(ref Guid iid, uint context, nint parameters, out IMeter meter);
+    }
+
+    internal sealed class OutputMeter : IDisposable
+    {
+        private IMeter? _meter;
+        private long _expires;
+        internal float ReadPeak()
+        {
+            if (_meter == null || Environment.TickCount64 >= _expires)
+            {
+                Dispose();
+                var devices = (IEnumDevices)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E"), true)!)!;
+                IDevice? device = null;
+                try
+                {
+                    devices.DefaultEndpoint(0, 1, out device);
+                    var iid = typeof(IMeter).GUID;
+                    ((IMeterDevice)device).Activate(ref iid, 23, 0, out _meter);
+                    _expires = Environment.TickCount64 + 5000;
+                }
+                finally
+                {
+                    if (device != null) Marshal.ReleaseComObject(device);
+                    Marshal.ReleaseComObject(devices);
+                }
+            }
+            _meter.GetPeakValue(out float value);
+            return Math.Clamp(value, 0, 1);
+        }
+
+        public void Dispose()
+        {
+            if (_meter != null) Marshal.ReleaseComObject(_meter);
+            _meter = null;
+        }
+    }
+
     // Core Audio COM vtable order from mmdeviceapi.h and endpointvolume.h.
     [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IEnumDevices

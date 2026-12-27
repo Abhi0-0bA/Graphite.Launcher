@@ -20,6 +20,7 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
     private readonly ListItem _configure;
     private readonly DockInteraction _interaction;
     private readonly MediaBand _media = new();
+    private readonly RunningBand _running;
     private readonly SystemBand _system = new();
     private readonly ConfigurationStore _store = new(GetConfigurationPath());
     private readonly GraphiteLauncherPage _page;
@@ -29,6 +30,7 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
 
     public GraphiteLauncherCommandsProvider()
     {
+        _running = new RunningBand(_store.FilePath);
         DisplayName = "Graphite Launcher";
         Id = "org.graphite.launcher";
         Icon = IconHelpers.FromRelativePath("Assets/Graphite/Graphite.ico");
@@ -38,9 +40,13 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
         {
             _ = Desktop.Dispatcher.InvokeAsync(() => LauncherWindow.Open(_store.FilePath, modal: false));
         }) { Name = "Configure Graphite Launcher", Id = Id + ".configure", Icon = new IconInfo("\uE713") };
-        _configure = new ListItem(configure) { Title = configure.Name, Subtitle = "Edit Main Applications, Media Controls and System Info" };
+        _configure = new ListItem(configure) { Title = configure.Name, Subtitle = "Edit Graphite bands, widgets and preferences" };
         _commands = [new CommandItem(_page) { Title = DisplayName }, _configure];
+        bool firstRun = !File.Exists(_store.FilePath);
         Reload();
+        if (_store.Error == null && (firstRun || _launchers.Any(x => x.Command is LaunchApplicationCommand { Missing: true }) ||
+            _store.Media.Concat(_store.SystemInfo).Any(x => x.Kind == "appId" && string.IsNullOrWhiteSpace(x.Target))))
+            _ = System.Threading.Tasks.Task.Run(() => DiscoverApps(firstRun));
         _interaction = new DockInteraction(_media);
         _reloadTimer = new Timer(_ => Reload());
         var folder = Path.GetDirectoryName(_store.FilePath)!;
@@ -52,6 +58,31 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
             _watcher.Changed += ScheduleReload;
             _watcher.EnableRaisingEvents = true;
         }
+    }
+
+    private void DiscoverApps(bool firstRun)
+    {
+        try
+        {
+            var catalog = AppDiscovery.Discover();
+            if (_disposed || catalog.Count == 0) return;
+            var original = File.ReadAllText(_store.FilePath);
+            var config = System.Text.Json.JsonSerializer.Deserialize(original, Models.LauncherJsonContext.Default.LauncherConfiguration)!;
+            if (firstRun && config.Launchers.SequenceEqual(LauncherPresets.Defaults([])))
+                config = config with { Launchers = LauncherPresets.Defaults(catalog) };
+            else
+            {
+                bool changed = TargetResolver.ResolveMissing(config.Launchers, catalog);
+                if (config.Media != null) changed |= TargetResolver.ResolveMissing(config.Media, catalog);
+                if (config.SystemInfo != null) changed |= TargetResolver.ResolveMissing(config.SystemInfo, catalog);
+                if (!changed) return;
+            }
+            new ConfigurationStore(_store.FilePath).Save(config, original);
+            var updated = System.Text.Json.JsonSerializer.Serialize(config, Models.LauncherJsonContext.Default.LauncherConfiguration);
+            _ = Desktop.Dispatcher.InvokeAsync(() => LauncherWindow.CatalogUpdated(original, updated, config));
+            Reload();
+        }
+        catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); }
     }
 
     private void ScheduleReload(object sender, FileSystemEventArgs e)
@@ -76,7 +107,7 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
 
     private void ReloadCore(bool resolveMissingTargets)
     {
-        var entries = _store.Load(resolveMissingTargets);
+        var entries = _store.Load(resolveMissingTargets, deferDiscovery: !resolveMissingTargets);
         if (_store.Error is null)
         {
             NotificationSenders.Apply(_store.Senders);
@@ -84,9 +115,13 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
             _media.Configure(_store);
             _system.Configure(_store);
             _band.Items = _launchers;
+            _running.Enable(_store.RunningApps);
             _ = Desktop.Dispatcher.InvokeAsync(() =>
             {
                 if (_disposed) return;
+                System.Windows.Media.RenderOptions.ProcessRenderMode = _store.HardwareAcceleration
+                    ? System.Windows.Interop.RenderMode.Default : System.Windows.Interop.RenderMode.SoftwareOnly;
+                DesktopWidgets.Apply(_store, entries, _media);
                 NotificationBanners.Sync();
                 HotkeyService.Apply(_store.Hotkeys);
             });
@@ -106,7 +141,8 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
     internal void SetTaskbar(bool hidden) => _system.SetTaskbar(hidden);
 
     public override ICommandItem[] TopLevelCommands() => _commands;
-    public override ICommandItem[] GetDockBands() => _disposed ? [] : [_band, _media.Band, _system.Band];
+    public override ICommandItem[] GetDockBands() => _disposed ? [] : _running.Enabled
+        ? [_band, _media.Band, _system.Band, _running.Band] : [_band, _media.Band, _system.Band];
     public override void Dispose()
     {
         lock (_reloadLock)
@@ -116,6 +152,7 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
         }
         Desktop.Dispatcher.Invoke(() =>
         {
+            DesktopWidgets.Stop();
             NotificationBanners.Stop();
             HotkeyService.Stop();
             TrayWindow.CloseActive();
@@ -123,6 +160,7 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
         _watcher?.Dispose();
         _reloadTimer.Dispose();
         _interaction.Dispose();
+        _running.Dispose();
         _media.Dispose();
         _system.Dispose();
         // Notify existing Dock views before releasing the COM server.
@@ -133,7 +171,7 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
         GC.SuppressFinalize(this);
     }
     public override ICommandItem? GetCommandItem(string id) =>
-        GetDockBands().Concat(_media.Band.Items).Concat(_system.Band.Items).Concat(_launchers).Append(_system.DeviceDetails)
+        GetDockBands().Concat(_running.Band.Items).Concat(_media.Band.Items).Concat(_system.Band.Items).Concat(_launchers).Append(_system.DeviceDetails)
             .FirstOrDefault(x => x.Command?.Id == id) ??
         _commands.FirstOrDefault(x => x.Command?.Id == id);
 }

@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../GraphiteLauncher/Models/LauncherConfiguration.cs" Link="LauncherConfiguration.cs" />
+    <Compile Include="../../GraphiteLauncher/Services/BatteryEstimate.cs" Link="BatteryEstimate.cs" />
     <Compile Include="../../GraphiteLauncher/Services/AppDiscovery.cs" Link="AppDiscovery.cs" />
     <Compile Include="../../GraphiteLauncher/Services/TargetResolver.cs" Link="TargetResolver.cs" />
     <Compile Include="../../GraphiteLauncher/Services/Indicators.cs" Link="Indicators.cs" />

@@ -36,6 +36,8 @@ internal static unsafe partial class WindowFocus
         if (entry.Kind == "path")
         {
             var path = Environment.ExpandEnvironmentVariables(entry.Target);
+            if (path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) && File.Exists(path))
+                path = ShortcutExecutable(path) ?? path;
             if (!Path.IsPathFullyQualified(path) || !path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
                 return false;
             entry = entry with { Target = Path.GetFullPath(path) };
@@ -45,6 +47,26 @@ internal static unsafe partial class WindowFocus
         var search = new Search(entry);
         Enumerate(search);
         return Focus(search.Window);
+    }
+
+    private static string? ShortcutExecutable(string path)
+    {
+        object? shell = null, shortcut = null;
+        try
+        {
+            var type = Type.GetTypeFromProgID("WScript.Shell");
+            if (type == null) return null;
+            shell = Activator.CreateInstance(type);
+            shortcut = ((dynamic)shell!).CreateShortcut(path);
+            if (!string.IsNullOrWhiteSpace((string)((dynamic)shortcut!).Arguments)) return null;
+            return (string)((dynamic)shortcut).TargetPath;
+        }
+        catch (Exception) { return null; }
+        finally
+        {
+            if (shortcut != null && Marshal.IsComObject(shortcut)) Marshal.ReleaseComObject(shortcut);
+            if (shell != null && Marshal.IsComObject(shell)) Marshal.ReleaseComObject(shell);
+        }
     }
 
     private static void Enumerate(Search search)
@@ -69,7 +91,7 @@ internal static unsafe partial class WindowFocus
         try
         {
             if (IsWindowVisible(window) == 0 || GetWindow(window, 4) != 0 ||
-                GetWindowTextLengthW(window) == 0) return 1;
+                GetWindowTextLengthW(window) == 0 || !IsAppWindow(window)) return 1;
             if (DwmGetWindowAttribute(window, 14, out var cloaked, 4) == 0 && cloaked != 0) return 1;
             _ = GetWindowThreadProcessId(window, out var pid);
             var search = (Search)GCHandle.FromIntPtr(context).Target!;
@@ -120,6 +142,9 @@ internal static unsafe partial class WindowFocus
         var count = GetWindowTextW(window, title, 2048);
         return source.WindowScore(windowId, processId, path, count > 0 ? new string(title, 0, count) : "");
     }
+
+    internal static bool MatchesWindow(nint window, LauncherEntry entry) =>
+        GetWindowThreadProcessId(window, out uint pid) != 0 && Matches(pid, entry);
 
     private static bool Matches(uint pid, LauncherEntry entry)
     {

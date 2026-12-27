@@ -19,6 +19,13 @@ internal static class FlyoutAppearance
         {
             "Charcoal" => (16, 16, 17), "Slate" => (32, 37, 46), _ => (29, 29, 31),
         };
+        if (appearance.Surface == "Custom" && appearance.CustomColor is { Length: 7 } hex &&
+            int.TryParse(hex.AsSpan(1), System.Globalization.NumberStyles.HexNumber, null, out var rgb))
+            (r, g, b) = (rgb >> 16, (rgb >> 8) & 255, rgb & 255);
+        // Keep white labels legible even with light custom colors.
+        var luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        if (luminance > 100)
+            (r, g, b) = ((int)(r * 100 / luminance), (int)(g * 100 / luminance), (int)(b * 100 / luminance));
         return Color.FromArgb((byte)Math.Round((banner ? appearance.BannerOpacity : appearance.MenuOpacity) * 255d / 100),
             (byte)r, (byte)g, (byte)b);
     }

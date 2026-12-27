@@ -96,8 +96,9 @@
                 </StackPanel>
                 <TextBlock Text="Dock" Style="{StaticResource NavGroup}"/>
                 <RadioButton x:Name="MainTab" Tag="&#xE71D;" GroupName="GraphiteNavigation" Style="{StaticResource Tab}" Content="Main Applications" Checked="SwitchTab"/>
-                <RadioButton x:Name="SystemTab" Tag="&#xE7F4;" GroupName="GraphiteNavigation" Style="{StaticResource Tab}" Content="System Info" Checked="SwitchTab"/>
+                <RadioButton x:Name="SystemTab" Tag="&#xE7F4;" GroupName="GraphiteNavigation" Style="{StaticResource Tab}" Content="System Band" Checked="SwitchTab"/>
                 <RadioButton x:Name="MediaTab" Tag="&#xE8D6;" GroupName="GraphiteNavigation" Style="{StaticResource Tab}" Content="Media Controls" Checked="SwitchTab"/>
+                <RadioButton x:Name="WidgetsTab" Tag="&#xECA5;" GroupName="GraphiteNavigation" Style="{StaticResource Tab}" Content="Widgets" Checked="SwitchTab"/>
                 <TextBlock Text="Personalization" Style="{StaticResource NavGroup}"/>
                 <RadioButton x:Name="AppearanceTab" Tag="&#xE771;" GroupName="GraphiteNavigation" Style="{StaticResource Tab}" Content="Appearance" Checked="SwitchTab"/>
                 <RadioButton x:Name="ThemesTab" Tag="&#xE790;" GroupName="GraphiteNavigation" Style="{StaticResource Tab}" Content="Themes" Checked="SwitchTab"/>
@@ -245,6 +246,11 @@
                     </Border>
                 </StackPanel>
                 <StackPanel x:Name="GeneralPage">
+                    <Border Style="{StaticResource Surface}"><DockPanel>
+                        <CheckBox x:Name="RunningSwitch" DockPanel.Dock="Right" Style="{StaticResource FeatureSwitch}" Click="FeatureChanged" AutomationProperties.Name="Running Applications"/>
+                        <StackPanel><TextBlock Text="Running Applications" FontSize="16" FontWeight="SemiBold"/>
+                        <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Text="Save, then add this band in Edit Dock. Right-click a window for actions."/></StackPanel>
+                    </DockPanel></Border>
                     <Border Style="{StaticResource Surface}">
                         <StackPanel>
                             <DockPanel>
@@ -282,7 +288,15 @@
                         <TextBlock Text="Saved locally, separate from settings and presets." Foreground="#B9BDC5" FontSize="12" Margin="0,6,0,0"/>
                     </StackPanel>
                 </Border>
-                <TextBlock Text="Profile presets" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                <Border Style="{StaticResource Surface}"><StackPanel>
+                        <TextBlock Text="Band defaults" FontSize="16" FontWeight="SemiBold"/>
+                        <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Text="Replace a band in this draft. Save changes to apply."/>
+                        <WrapPanel Margin="0,8,0,0">
+                            <Button Content="Reset Main Applications" Tag="apps" Click="ResetBand" Margin="0,0,8,4"/>
+                            <Button Content="Reset System Band" Tag="system" Click="ResetBand" Margin="0,0,0,4"/>
+                        </WrapPanel>
+                    </StackPanel></Border>
+                    <TextBlock Text="Profile presets" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,10"/>
                 <Border Style="{StaticResource Surface}">
                     <StackPanel>
                         <TextBlock Text="Save or restore your complete Graphite setup, including every Dock band and appearance preference." Foreground="#B9BDC5" TextWrapping="Wrap"/>
@@ -300,7 +314,7 @@
                                   VerticalAlignment="Center" Margin="16,0,0,0" Click="FeatureChanged" AutomationProperties.Name="Hide Windows taskbar"/>
                         <StackPanel>
                             <TextBlock Text="Taskbar hider" FontSize="16" FontWeight="SemiBold"/>
-                            <TextBlock Text="Hide the Windows taskbar until you quit Graphite. When turning this off, you can restart Explorer to refresh the desktop." Foreground="#B9BDC5" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                            <TextBlock Text="Turn off and save to keep the Windows taskbar visible across launches. Use the tray switch for a five-minute pause." Foreground="#B9BDC5" TextWrapping="Wrap" Margin="0,6,0,0"/>
                             <TextBlock x:Name="HiderStatus" Visibility="Collapsed" Text="A separate TaskbarHider is running. Transfer control before enabling this switch." Foreground="#E8E8E8" TextWrapping="Wrap" Margin="0,6,0,0"/>
                             <Button x:Name="TransferHider" Content="Transfer taskbar control…" HorizontalAlignment="Left" Margin="0,8,0,0" Click="AdoptHider" Visibility="Collapsed"/>
                         </StackPanel>
@@ -345,10 +359,16 @@
                 <StackPanel x:Name="ThemesPage">
 <Border Background="#222326" CornerRadius="12" Padding="20"><StackPanel><DockPanel Margin="0,0,0,10">
                             <ComboBox x:Name="AppearanceTone" DockPanel.Dock="Right" Width="145" SelectedValuePath="Tag" AutomationProperties.Name="Surface color">
-                                <ComboBoxItem Content="Graphite" Tag="Graphite"/><ComboBoxItem Content="Charcoal" Tag="Charcoal"/><ComboBoxItem Content="Slate" Tag="Slate"/>
+                                <ComboBoxItem Content="Graphite" Tag="Graphite"/><ComboBoxItem Content="Charcoal" Tag="Charcoal"/><ComboBoxItem Content="Slate" Tag="Slate"/><ComboBoxItem Content="Custom" Tag="Custom"/>
                             </ComboBox>
                             <TextBlock Text="Surface color" VerticalAlignment="Center"/>
                         </DockPanel>
+<DockPanel Margin="0,6,0,0">
+                            <Button DockPanel.Dock="Right" Click="ChooseColor" Content="Pick color…" Margin="8,0,0,0"/>
+                            <TextBox x:Name="CustomColor" MaxLength="7" Padding="8,5" Text="#1D1D1F" AutomationProperties.Name="Custom hex color"/>
+                        </DockPanel>
+                        <TextBlock Text="Bright colors are darkened for readability." Style="{StaticResource Caption}" Margin="0,6,0,0"/>
+                        <Button Click="DockTheme" Content="Copy preview color and open Dock theme" HorizontalAlignment="Left" Margin="0,12,0,0"/>
 <TextBlock Text="Menu preview" Foreground="#B9BDC5" Margin="0,12,0,10"/><Grid Background="#141517" Height="180"><Border x:Name="ThemePreview" Margin="28" Padding="20" BorderBrush="#55565B" BorderThickness="1"><StackPanel><TextBlock Text="Graphite Launcher" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="Changes applied." Margin="0,6,0,0"/></StackPanel></Border></Grid></StackPanel></Border>
                 </StackPanel>
                 <StackPanel x:Name="NotificationsPage">
@@ -385,7 +405,13 @@
                 <StackPanel x:Name="SenderRows"/>
                 <Button x:Name="MoreSenders" Content="Show more apps" Click="ShowMoreSenders" Visibility="Collapsed" Margin="0,8"/>
                 </StackPanel>
+                <StackPanel x:Name="WidgetsPage"/>
                 <StackPanel x:Name="ExperimentalPage">
+                    <Border Style="{StaticResource Surface}"><DockPanel>
+                        <CheckBox x:Name="HardwareSwitch" DockPanel.Dock="Right" Style="{StaticResource FeatureSwitch}" Click="FeatureChanged" AutomationProperties.Name="Hardware acceleration"/>
+                        <StackPanel><TextBlock Text="Hardware acceleration" FontSize="16" FontWeight="SemiBold"/>
+                        <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Text="Use the GPU where WPF supports it. Turn off to force software rendering in Graphite."/></StackPanel>
+                    </DockPanel></Border>
                 <TextBlock Text="Experimental features" FontSize="16" FontWeight="SemiBold" Margin="0,8,0,10"/>
                 <Border Background="#222326" CornerRadius="12" Padding="20,16">
                     <DockPanel>

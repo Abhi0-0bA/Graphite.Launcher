@@ -25,7 +25,7 @@ internal static class DockPinRepair
             for (int i = pins.Count - 1; i > 0; i--)
             {
                 if (pins[i] is not JsonObject pin ||
-                    pin["CommandId"]?.GetValue<string>() is not ("org.graphite.launcher.dock" or "org.graphite.launcher.media" or "org.graphite.launcher.system") ||
+                    pin["CommandId"]?.GetValue<string>() is not ("org.graphite.launcher.dock" or "org.graphite.launcher.media" or "org.graphite.launcher.system" or "org.graphite.launcher.running") ||
                     pin["ProviderId"]?.GetValue<string>() is not string provider ||
                     !(provider.StartsWith("GraphiteLauncher_", StringComparison.OrdinalIgnoreCase) ||
                       provider.StartsWith("AbhirajSingh.GraphiteLauncherforDock_", StringComparison.OrdinalIgnoreCase))) continue;

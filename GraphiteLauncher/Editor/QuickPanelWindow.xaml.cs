@@ -43,7 +43,7 @@ internal sealed partial class QuickPanelWindow : Window
         if (kind == PanelKind.Bluetooth) _refresh.Interval = TimeSpan.FromSeconds(10);
         InitializeComponent();
         FlyoutAppearance.Style((Border)Content);
-        if (kind == PanelKind.Battery) { Height = 416; SearchBox.Visibility = Visibility.Collapsed; }
+        if (kind == PanelKind.Battery) { Height = 466; SearchBox.Visibility = Visibility.Collapsed; }
         if (kind == PanelKind.Notifications)
         {
             QuietRow.Visibility = Visibility.Visible;
@@ -53,6 +53,7 @@ internal sealed partial class QuickPanelWindow : Window
             Closed += (_, _) => _quietRefresh.Stop();
         }
         Title = Heading.Text = _data.Title;
+        SettingsAction.Content = _data.SettingsLabel;
         Hint.Text = "Search " + _data.Title.ToLowerInvariant();
         HeaderIcon.Source = GraphiteIcons.Image(_data.Glyph);
         Back.Visibility = kind is PanelKind.Mixer or PanelKind.ClockPicker ? Visibility.Visible : Visibility.Collapsed;
@@ -322,6 +323,7 @@ internal sealed partial class QuickPanelWindow : Window
             if (kind == PanelKind.Mixer) OutputPicker.SelectedItem = "Default device";
             _data = new(kind, _media, RequestPassword);
             Title = Heading.Text = _data.Title;
+            SettingsAction.Content = _data.SettingsLabel;
             Hint.Text = "Search " + _data.Title.ToLowerInvariant();
             HeaderIcon.Source = GraphiteIcons.Image(_data.Glyph);
             Back.Visibility = kind is PanelKind.Mixer or PanelKind.ClockPicker ? Visibility.Visible : Visibility.Collapsed;

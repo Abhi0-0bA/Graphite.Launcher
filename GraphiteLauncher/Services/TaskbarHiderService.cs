@@ -42,6 +42,11 @@ internal sealed partial class TaskbarHiderService : IDisposable
     }
 
     // Keep the existing five-minute pause interaction, but never run two hiders.
+    internal bool? PauseState
+    {
+        get { lock (_gate) return _enabled && !_disposed ? _pauseUntil > Environment.TickCount64 : null; }
+    }
+
     internal bool TogglePause()
     {
         lock (_gate)

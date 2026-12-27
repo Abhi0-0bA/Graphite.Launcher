@@ -32,6 +32,27 @@ internal static partial class LauncherPresets
         };
     }
 
+    internal static List<LauncherEntry> Defaults(IReadOnlyList<RegisteredApp> apps)
+    {
+        LauncherEntry Choose(string[] names, LauncherEntry fallback)
+        {
+            foreach (var name in names)
+            {
+                var id = AppDiscovery.FindUnique(apps, name);
+                if (id.Length > 0)
+                    return name is "Spotify" or "ChatGPT" or "Claude" ? Create(name, apps)
+                        : new("music", name, "appId", id, "graphite:music");
+            }
+            return fallback;
+        }
+        var terminal = Create("Windows Terminal", apps);
+        return [Create("Command browser", apps),
+            terminal.Target.Length > 0 ? terminal : terminal with { Kind = "path", Name = "Terminal", Target = @"%WINDIR%\System32\cmd.exe" },
+            Choose(["ChatGPT", "Claude"], Create("ChatGPT", apps)),
+            Choose(["Spotify", "Apple Music", "Media Player", "Windows Media Player"], Create("Spotify", apps)),
+            Create("File Explorer", apps)];
+    }
+
     internal static LauncherEntry Unique(LauncherEntry entry, IEnumerable<LauncherEntry> entries) =>
         entries.Any(x => string.Equals(x.Id, entry.Id, StringComparison.OrdinalIgnoreCase))
         ? entry with { Id = entry.Id + "-" + Guid.NewGuid().ToString("N") } : entry;

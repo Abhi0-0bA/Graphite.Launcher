@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Principal;
 using System.Threading;
+using System.Threading.Tasks;
 using GraphiteLauncher.Editor;
 
 namespace GraphiteLauncher.Services;
@@ -63,6 +64,30 @@ internal sealed class LauncherSession : IDisposable
         }
         catch (Exception) { /* A failed marker cannot prevent a manual launch. */ }
         return false;
+    }
+
+    private bool _exiting;
+    internal async void RequestQuit(bool stopHosts = false)
+    {
+        if (_exiting || Quitting) return;
+        if (stopHosts && System.Windows.MessageBox.Show(
+            "Force close PowerToys and Command Palette, then quit Graphite? Unsaved changes may be lost.",
+            "Quit all three apps", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning,
+            System.Windows.MessageBoxResult.No) != System.Windows.MessageBoxResult.Yes) return;
+        _exiting = true;
+        try
+        {
+            SetTaskbar?.Invoke(false);
+            if (stopHosts)
+            {
+                var failed = await Task.Run(HostControls.StopHosts);
+                if (failed.Length > 0) System.Windows.MessageBox.Show("Could not stop " + string.Join(", ", failed), "Graphite Launcher");
+            }
+            else if (!await Task.Run(HostControls.DisableDock).WaitAsync(TimeSpan.FromSeconds(6)))
+                System.Windows.MessageBox.Show("Turn off Enable Dock in Command Palette settings to hide the remaining Dock.", "Graphite Launcher");
+        }
+        catch (Exception ex) { System.Windows.MessageBox.Show("Graphite will quit. Check PowerToys and Dock settings. " + ex.Message, "Graphite Launcher"); }
+        finally { Quit(); }
     }
 
     internal void Quit()

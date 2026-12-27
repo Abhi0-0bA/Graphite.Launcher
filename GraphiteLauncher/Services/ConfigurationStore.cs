@@ -19,7 +19,9 @@ internal sealed class ConfigurationStore
             result.Add(LauncherPresets.Unique(LauncherPresets.Create("Graphite Launcher", []), result));
         return result;
     }
-    private static readonly string[] DefaultNames = ["Command browser", "Windows Terminal", "Spotify", "ChatGPT", "Files"];
+    internal bool RunningApps { get; private set; }
+    internal bool HardwareAcceleration { get; private set; } = true;
+    internal WidgetSettings Widgets { get; private set; } = new();
     internal List<LauncherEntry> Media { get; private set; } = [.. ControlPresets.Media];
     internal List<LauncherEntry> SystemInfo { get; private set; } = [.. ControlPresets.SystemInfo];
     internal bool CloseToTray { get; private set; } = true;
@@ -32,16 +34,17 @@ internal sealed class ConfigurationStore
 
     internal ConfigurationStore(string filePath) => FilePath = filePath;
 
-    public IReadOnlyList<LauncherEntry> Load(bool explicitRetry = false)
+    public IReadOnlyList<LauncherEntry> Load(bool explicitRetry = false, bool deferDiscovery = false)
     {
         Error = null;
         try
         {
             if (!File.Exists(FilePath))
             {
-                var apps = AppDiscovery.Discover();
-                var defaults = new LauncherConfiguration(3, DefaultNames
-                    .Select(name => LauncherPresets.Create(name, apps)).ToList(), [.. ControlPresets.Media], [.. ControlPresets.SystemInfo]);
+                var apps = deferDiscovery ? Array.Empty<RegisteredApp>() : AppDiscovery.Discover();
+                var defaults = new LauncherConfiguration(3, LauncherPresets.Defaults(apps),
+                    [.. ControlPresets.Media], [.. ControlPresets.SystemInfo], EditorShortcutConfigured: true);
+                EditorShortcutConfigured = true;
                 Save(defaults);
                 Media = [.. ControlPresets.Media];
                 SystemInfo = [.. ControlPresets.SystemInfo];
@@ -65,7 +68,7 @@ internal sealed class ConfigurationStore
 
             var lists = new[] { config.Launchers, config.Media ?? [], config.SystemInfo ?? [] };
             foreach (var list in lists) changed |= LauncherPresets.UpgradeCommandBrowser(list);
-            if (lists.SelectMany(x => x).Any(x =>
+            if (!deferDiscovery && lists.SelectMany(x => x).Any(x =>
                 x.Kind == "appId" && string.IsNullOrWhiteSpace(x.Target)))
             {
                 var apps = AppDiscovery.Discover(timeoutMs: explicitRetry ? 20000 : 8000);
@@ -74,6 +77,9 @@ internal sealed class ConfigurationStore
             if (changed) Save(config, original);
             Media = config.Media ?? [.. ControlPresets.Media];
             SystemInfo = config.SystemInfo ?? [.. ControlPresets.SystemInfo];
+            RunningApps = config.RunningApps;
+            HardwareAcceleration = config.HardwareAcceleration;
+            Widgets = config.Widgets ?? new();
             LiveTrayEnabled = config.LiveTrayEnabled;
             HideTaskbar = config.HideTaskbar;
             CloseToTray = config.CloseToTray;
@@ -105,8 +111,12 @@ internal sealed class ConfigurationStore
         ValidateList(config.Launchers, []);
         ValidateList(config.Media ?? [], ControlPresets.Media);
         ValidateList(config.SystemInfo ?? [], ControlPresets.SystemOptions);
+        if (config.Widgets is { } w && (w.MediaSize is < 75 or > 150 || w.GameSize is < 75 or > 150 ||
+            w.ClusterSize is < 75 or > 150 || w.Shortcuts?.Any(string.IsNullOrWhiteSpace) == true))
+            throw new InvalidDataException("Invalid widget settings.");
         if (config.Appearance is { } a && (a.MenuOpacity is < 65 or > 100 || a.BannerOpacity is < 65 or > 100 ||
-            a.CornerRadius is < 0 or > 24 || a.BannerSeconds is < 2 or > 10 || a.Surface is not ("Graphite" or "Charcoal" or "Slate")))
+            a.CornerRadius is < 0 or > 24 || a.BannerSeconds is < 2 or > 10 || a.Surface is not ("Graphite" or "Charcoal" or "Slate" or "Custom") ||
+            a.CustomColor is not { Length: 7 } || a.CustomColor[0] != '#' || !a.CustomColor.Skip(1).All(char.IsAsciiHexDigit)))
             throw new InvalidDataException("Invalid appearance settings.");
     }
 

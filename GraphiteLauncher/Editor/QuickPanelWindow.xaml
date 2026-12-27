@@ -97,7 +97,7 @@
             </TextBlock>
             <Border Grid.Row="3" BorderThickness="0,1,0,0" BorderBrush="#18FFFFFF" Padding="9,6">
                 <DockPanel>
-                    <Button DockPanel.Dock="Right" Content="Windows settings" Click="SettingsClicked"/>
+                    <Button DockPanel.Dock="Right" x:Name="SettingsAction" Click="SettingsClicked"/>
                     <Button x:Name="ClearAll" DockPanel.Dock="Right" Content="Clear all" Visibility="Collapsed" Click="ClearAllClicked" AutomationProperties.Name="Clear all notifications"/>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="9,0,0,0">
                         <Image Source="../Assets/Graphite/Graphite.ico" Width="20" Height="20" Margin="0,0,7,0"/>

@@ -27,21 +27,25 @@ internal sealed partial class TrayWindow : Window
     private int _generation;
     private ManagedTraySession? _live;
     private readonly bool _autoStart;
-    private readonly Func<bool> _toggleTaskbar;
+    private readonly TaskbarHiderService? _hider;
+    private readonly DispatcherTimer _pauseRefresh = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer _liveRefresh = new() { Interval = TimeSpan.FromSeconds(1) };
 
-    internal TrayWindow(bool autoStart = false, Func<bool>? toggleTaskbar = null)
+    internal TrayWindow(bool autoStart = false, TaskbarHiderService? hider = null)
     {
         _autoStart = autoStart;
-        _toggleTaskbar = toggleTaskbar ?? TrayMenu.ToggleTaskbar;
+        _hider = hider;
         InitializeComponent();
         FlyoutAppearance.Style((Border)Content);
+        _pauseRefresh.Tick += (_, _) => SyncPause();
+        SyncPause();
+        _pauseRefresh.Start();
         Rows.ItemsSource = _visible;
         PreviewKeyDown += OnKey;
         ContentRendered += FirstRender;
         _ = new FlyoutLifetime(this, () => _busy || Environment.TickCount64 < _nativeMenuUntil);
         _liveRefresh.Tick += (_, _) => RefreshLive();
-        Closed += (_, _) => { _generation++; StopLive(); if (_active == this) _active = null; };
+        Closed += (_, _) => { _pauseRefresh.Stop(); _generation++; StopLive(); if (_active == this) _active = null; };
     }
 
     private void FirstRender(object? sender, EventArgs e)
@@ -53,14 +57,26 @@ internal sealed partial class TrayWindow : Window
         else Refresh(this, new RoutedEventArgs());
     }
 
-    internal static void Open(bool autoStart, Func<bool> toggleTaskbar)
+    internal static void Open(bool autoStart, TaskbarHiderService hider)
     {
         if (_active != null) { if (!_active._busy) _active.Close(); return; }
-        var window = new TrayWindow(autoStart, toggleTaskbar);
+        var window = new TrayWindow(autoStart, hider);
         _active = window;
         QuickPanelWindow.CloseActive();
         FlyoutLifetime.Position(window);
         window.Show();
+    }
+
+    internal static bool TryActivate(Models.LauncherEntry entry)
+    {
+        if (entry.Kind is not ("path" or "appId")) return false;
+        return Desktop.Dispatcher.Invoke(() =>
+        {
+            var live = _persistentLive ?? _active?._live;
+            if (live == null) return false;
+            try { return live.Activate(entry); }
+            catch (Exception) { return false; }
+        });
     }
 
     internal static void CloseActive()
@@ -271,9 +287,33 @@ internal sealed partial class TrayWindow : Window
     private void MenuSelected(object sender, MouseButtonEventArgs e) => OnRow(e, true);
     private void Launch(object sender, RoutedEventArgs e) => Run(false);
     private void Context(object sender, RoutedEventArgs e) => Run(true);
-    private void Toggle(object sender, RoutedEventArgs e) =>
-        Status.Text = _toggleTaskbar() ? "Taskbar toggled. A pause lasts five minutes." :
-        "Enable Taskbar hider in Graphite Settings to use the pause button.";
+    private void QuitGraphite(object sender, RoutedEventArgs e)
+    {
+        Close();
+        LauncherSession.Current?.RequestQuit();
+    }
+
+    private void QuitAll(object sender, RoutedEventArgs e)
+    {
+        Close();
+        LauncherSession.Current?.RequestQuit(true);
+    }
+
+    private void SyncPause()
+    {
+        var paused = _hider?.PauseState;
+        PauseTaskbar.IsChecked = paused == true;
+        PauseTaskbar.IsEnabled = paused.HasValue && !TaskbarHiderService.LegacyRunning();
+        PauseTaskbar.ToolTip = PauseTaskbar.IsEnabled ? "Show the Windows taskbar for five minutes or resume hiding now"
+            : "Enable the built-in Taskbar hider in General first";
+    }
+
+    private void Toggle(object sender, RoutedEventArgs e)
+    {
+        _hider?.TogglePause();
+        SyncPause();
+        Status.Text = PauseTaskbar.IsChecked == true ? "Taskbar visible for five minutes." : "Taskbar hiding resumed.";
+    }
 
     private async void Run(bool menu)
     {

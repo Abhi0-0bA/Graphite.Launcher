@@ -16,7 +16,9 @@ internal sealed class LauncherTray : IDisposable
     internal LauncherTray(LauncherSession session)
     {
         _menu.Items.Add("Open Graphite Launcher", null, (_, _) => session.Show());
-        _menu.Items.Add("Quit Graphite Launcher", null, (_, _) => session.Quit());
+        _menu.Items.Add("Quit Graphite Launcher", null, (_, _) => session.RequestQuit());
+        _menu.Items.Add(new Forms.ToolStripSeparator());
+        _menu.Items.Add("Force quit Graphite, Command Palette and PowerToys…", null, (_, _) => session.RequestQuit(true));
         _tray = new Forms.NotifyIcon { Text = "Graphite Launcher", Icon = _icon, ContextMenuStrip = _menu, Visible = true };
         _tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) session.Show(); };
     }

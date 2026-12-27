@@ -39,6 +39,7 @@ internal sealed partial class SystemBand : IDisposable
     private volatile bool _disposed;
     private long _nextSystem;
     private long _nextDevices;
+    private volatile bool _showDevices;
     private string _deviceSignature = "";
     internal WrappedDockItem Band { get; }
     internal ListItem DeviceDetails => _devices;
@@ -46,13 +47,13 @@ internal sealed partial class SystemBand : IDisposable
     internal SystemBand()
     {
         _tray = Button("system.tray", "System tray", "tray", () =>
-            TrayMenu.Open(Volatile.Read(ref _liveTrayEnabled), () => _hider.TogglePause() || TrayMenu.ToggleTaskbar()));
+            TrayMenu.Open(Volatile.Read(ref _liveTrayEnabled), _hider));
         ((BandCommand)_devices.Command!).Message = () => _devices.Subtitle;
-        Band = new WrappedDockItem([_wifi, _bluetooth, _battery, _clock, _notifications],
-            "org.graphite.launcher.system", "Graphite Launcher: System info")
+        Band = new WrappedDockItem([_tray, _wifi, _bluetooth, _battery, _clock, _notifications],
+            "org.graphite.launcher.system", "Graphite Launcher: System Band")
         { Icon = GraphiteIcons.For("graphite:clock") };
         _layout = new BandLayout(Band, "system");
-        _timer = new Timer(_ => Update(), null, 0, 3000);
+        _timer = new Timer(_ => Update(), null, 400, 3000);
         try { PowerManager.RemainingChargePercentChanged += OnPowerChanged; } catch (Exception) { }
         try { PowerManager.BatteryStatusChanged += OnPowerChanged; } catch (Exception) { }
         try { NetworkInformation.NetworkStatusChanged += OnNetworkChanged; } catch (Exception) { }
@@ -64,6 +65,7 @@ internal sealed partial class SystemBand : IDisposable
         FlyoutAppearance.Apply(store.Appearance);
         if (!store.LiveTrayEnabled) _ = Desktop.Dispatcher.InvokeAsync(TrayWindow.StopPersistent);
         _hider.SetEnabled(store.HideTaskbar);
+        _showDevices = store.SystemInfo.Any(item => item.Target == "system.devices");
         _layout.Apply(store.SystemInfo, store, target => target switch
         {
             "system.wifi" => _wifi, "system.bluetooth" => _bluetooth, "system.devices" => _devices,
@@ -108,6 +110,10 @@ internal sealed partial class SystemBand : IDisposable
             {
                 var percent = PowerManager.RemainingChargePercent;
                 var batteryStatus = PowerManager.BatteryStatus;
+                // Keep a baseline for hardware without a discharge-rate sensor.
+                if (batteryStatus == BatteryStatus.Discharging)
+                    BatteryEstimate.Format(false, default, null, null, percent, Environment.TickCount64);
+                else BatteryEstimate.Format(true, default, null, null, percent, Environment.TickCount64);
                 _layout.Battery(_battery, batteryStatus == BatteryStatus.NotPresent ? null : percent);
                 _layout.Value(_battery, batteryStatus == BatteryStatus.NotPresent ? "AC" : $"{percent}%");
                 Subtitle(_battery, batteryStatus.ToString());
@@ -120,7 +126,7 @@ internal sealed partial class SystemBand : IDisposable
             }
             catch (Exception) { Subtitle(_wifi, "Available networks"); }
         }
-        if (!_disposed && Environment.TickCount64 >= Interlocked.Read(ref _nextDevices) &&
+        if (_showDevices && !_disposed && Environment.TickCount64 >= Interlocked.Read(ref _nextDevices) &&
             Interlocked.Exchange(ref _busy, 1) == 0) _ = RefreshDevicesAsync();
     }
 
