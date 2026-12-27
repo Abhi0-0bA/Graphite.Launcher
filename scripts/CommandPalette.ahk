@@ -63,13 +63,46 @@ FocusOrOpenManager() {
 #HotIf
 
 OpenOnSoloTap(key) {
+    static lastRequest := 0
     if A_PriorKey != key
         return
     if ProcessExist("Microsoft.CmdPal.UI.exe") {
+        if FocusVisiblePalette()
+            return
+
+        ; URI activation can be asynchronous. Avoid another shell launch
+        ; while the first request is still showing the palette.
+        elapsed := A_TickCount - lastRequest
+        if lastRequest && elapsed >= 0 && elapsed < 1000
+            return
         try {
             Run "x-cmdpal://"
+            lastRequest := A_TickCount
             return
         }
     }
     Send "^{Esc}"
+}
+
+FocusVisiblePalette() {
+    for hwnd in WinGetList("ahk_exe Microsoft.CmdPal.UI.exe") {
+        try {
+            ; The Dock and settings windows share this process. Match the
+            ; main palette only; a hidden palette may be DWM-cloaked while
+            ; still reporting WS_VISIBLE, so never activate a cloaked HWND.
+            if WinGetTitle(hwnd) != "Command Palette"
+                continue
+            if !DllCall("IsWindowVisible", "Ptr", hwnd, "Int") || WinGetMinMax(hwnd) = -1
+                continue
+            cloaked := 0
+            if DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", hwnd, "UInt", 14, "UInt*", &cloaked, "UInt", 4, "Int") != 0 || cloaked
+                continue
+            if !WinActive(hwnd)
+                WinActivate hwnd
+            return true
+        } catch TargetError {
+            continue
+        }
+    }
+    return false
 }
