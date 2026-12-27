@@ -34,6 +34,10 @@ internal sealed partial class SystemBand : IDisposable
     private readonly Timer _timer;
     private int _busy;
     private int _minute = -1;
+    private int _updating;
+    private int _systemDirty = 1;
+    private volatile bool _disposed;
+    private long _nextSystem;
     private long _nextDevices;
     private string _deviceSignature = "";
     internal WrappedDockItem Band { get; }
@@ -49,6 +53,9 @@ internal sealed partial class SystemBand : IDisposable
         { Icon = GraphiteIcons.For("graphite:clock") };
         _layout = new BandLayout(Band, "system");
         _timer = new Timer(_ => Update(), null, 0, 3000);
+        try { PowerManager.RemainingChargePercentChanged += OnPowerChanged; } catch (Exception) { }
+        try { PowerManager.BatteryStatusChanged += OnPowerChanged; } catch (Exception) { }
+        try { NetworkInformation.NetworkStatusChanged += OnNetworkChanged; } catch (Exception) { }
     }
 
     internal void Configure(ConfigurationStore store)
@@ -65,7 +72,22 @@ internal sealed partial class SystemBand : IDisposable
         });
     }
 
+    private void OnPowerChanged(object? sender, object args) => Interlocked.Exchange(ref _systemDirty, 1);
+    private void OnNetworkChanged(object sender) => Interlocked.Exchange(ref _systemDirty, 1);
+
+    private static void Subtitle(ListItem item, string value)
+    {
+        if (item.Subtitle != value) item.Subtitle = value;
+    }
+
     private void Update()
+    {
+        if (_disposed || Interlocked.Exchange(ref _updating, 1) != 0) return;
+        try { UpdateCore(); }
+        finally { Volatile.Write(ref _updating, 0); }
+    }
+
+    private void UpdateCore()
     {
         try
         {
@@ -77,19 +99,28 @@ internal sealed partial class SystemBand : IDisposable
                 _clock.Subtitle = now.ToString("f", CultureInfo.CurrentCulture);
                 _minute = minute;
             }
-            var percent = PowerManager.RemainingChargePercent;
-            _layout.Battery(_battery, PowerManager.BatteryStatus == BatteryStatus.NotPresent ? null : percent);
-            _layout.Value(_battery, PowerManager.BatteryStatus == BatteryStatus.NotPresent ? "AC" : $"{percent}%");
-            _battery.Subtitle = PowerManager.BatteryStatus.ToString();
         }
-        catch (Exception) { _layout.Value(_battery, "—"); }
-        try
+        catch (Exception) { }
+        if (Interlocked.Exchange(ref _systemDirty, 0) != 0 || Environment.TickCount64 >= _nextSystem)
         {
-            var profile = NetworkInformation.GetInternetConnectionProfile();
-            _wifi.Subtitle = profile?.IsWlanConnectionProfile == true ? "Wi-Fi connected" : "Available networks";
+            _nextSystem = Environment.TickCount64 + 15000;
+            try
+            {
+                var percent = PowerManager.RemainingChargePercent;
+                var batteryStatus = PowerManager.BatteryStatus;
+                _layout.Battery(_battery, batteryStatus == BatteryStatus.NotPresent ? null : percent);
+                _layout.Value(_battery, batteryStatus == BatteryStatus.NotPresent ? "AC" : $"{percent}%");
+                Subtitle(_battery, batteryStatus.ToString());
+            }
+            catch (Exception) { _layout.Value(_battery, "—"); }
+            try
+            {
+                var profile = NetworkInformation.GetInternetConnectionProfile();
+                Subtitle(_wifi, profile?.IsWlanConnectionProfile == true ? "Wi-Fi connected" : "Available networks");
+            }
+            catch (Exception) { Subtitle(_wifi, "Available networks"); }
         }
-        catch (Exception) { _wifi.Subtitle = "Available networks"; }
-        if (Environment.TickCount64 >= Interlocked.Read(ref _nextDevices) &&
+        if (!_disposed && Environment.TickCount64 >= Interlocked.Read(ref _nextDevices) &&
             Interlocked.Exchange(ref _busy, 1) == 0) _ = RefreshDevicesAsync();
     }
 
@@ -130,8 +161,9 @@ internal sealed partial class SystemBand : IDisposable
                 if (glyph == "bluetooth") glyph = Indicators.Device(string.Join(" ", nodes.Select(x => x.Name)));
                 levels.Add((id, info.Name, glyph, level));
             }
+            if (_disposed) return;
             _bluetooth.Subtitle = $"Bluetooth · {connected.Count} connected";
-            _devices.Subtitle = lines.Count == 0 ? "No connected Bluetooth devices" : string.Join("\n", lines);
+            Subtitle(_devices, lines.Count == 0 ? "No connected Bluetooth devices" : string.Join("\n", lines));
             var signature = string.Join('|', levels);
             if (_deviceSignature != signature)
             {
@@ -161,6 +193,15 @@ internal sealed partial class SystemBand : IDisposable
 
     internal void SetTaskbar(bool hidden) => _hider.SetEnabled(hidden);
 
-    public void Dispose() { _timer.Dispose(); _hider.Dispose(); Desktop.Dispatcher.Invoke(TrayWindow.StopPersistent); }
+    public void Dispose()
+    {
+        _disposed = true;
+        _timer.Dispose();
+        try { PowerManager.RemainingChargePercentChanged -= OnPowerChanged; } catch (Exception) { }
+        try { PowerManager.BatteryStatusChanged -= OnPowerChanged; } catch (Exception) { }
+        try { NetworkInformation.NetworkStatusChanged -= OnNetworkChanged; } catch (Exception) { }
+        _hider.Dispose();
+        Desktop.Dispatcher.Invoke(TrayWindow.StopPersistent);
+    }
 }
 

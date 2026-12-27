@@ -51,7 +51,7 @@ internal sealed class QuickPanelData(PanelKind kind, MediaBand? media = null, Fu
             PanelKind.Audio or PanelKind.Mixer => await Task.Run(Audio),
             PanelKind.Wifi => await Wifi(refresh),
             PanelKind.Bluetooth => await Bluetooth(),
-            PanelKind.Clock or PanelKind.ClockPicker => Clocks(),
+            PanelKind.Clock or PanelKind.ClockPicker => await Task.Run(Clocks),
             PanelKind.Battery => await Task.Run(() => new PanelRow[] { new("Battery", "Battery charge and health", "", "battery", Battery: BatterySnapshot.Read()) }),
             _ => await Notifications(),
         };

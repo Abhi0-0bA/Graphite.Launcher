@@ -1,6 +1,7 @@
 // Publisher: Abhiraj Singh
 using System;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Windows.Media.Imaging;
 using Microsoft.CommandPalette.Extensions.Toolkit;
@@ -12,6 +13,8 @@ namespace GraphiteLauncher.Artwork;
 // IIconData.Icon, as we do for the original Terminal and Files icons.
 internal static class DockIconFile
 {
+    private sealed record CachedPath(string Path);
+    private static readonly ConditionalWeakTable<BitmapSource, CachedPath> Paths = new();
     private static readonly Lazy<string> Folder = new(() =>
     {
         string root;
@@ -25,6 +28,8 @@ internal static class DockIconFile
     {
         try
         {
+            if (Paths.TryGetValue(bitmap, out var cached) && File.Exists(cached.Path))
+                return new IconInfo(cached.Path);
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(bitmap));
             using var buffer = new MemoryStream();
@@ -33,6 +38,7 @@ internal static class DockIconFile
             var key = Convert.ToHexString(SHA256.HashData(png));
             var path = Path.Combine(Folder.Value, key + ".ico");
             if (!File.Exists(path)) WriteIcon(path, bitmap, png);
+            if (bitmap.IsFrozen) _ = Paths.GetValue(bitmap, _ => new CachedPath(path));
             return new IconInfo(path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or

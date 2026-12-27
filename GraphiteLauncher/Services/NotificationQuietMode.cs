@@ -17,6 +17,33 @@ internal static class NotificationQuietMode
     private static string StatePath(string? configPath) => Path.Combine(
         Path.GetDirectoryName(configPath ?? GraphiteLauncherCommandsProvider.GetConfigurationPath())!, "notification-dnd.state");
 
+    // UI-only cache: banner delivery always uses Read to enforce the cutoff.
+    private static readonly object DisplayGate = new();
+    private static string? _displayPath;
+    private static DateTime _displayStamp;
+    private static long _displayLength;
+    private static QuietState _displayState;
+
+    internal static QuietState ReadForDisplay(string? configPath = null)
+    {
+        var path = StatePath(configPath);
+        lock (DisplayGate)
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists) { _displayPath = null; return default; }
+            var stamp = info.LastWriteTimeUtc;
+            var length = info.Length;
+            if (_displayPath == path && _displayStamp == stamp && _displayLength == length)
+                return _displayState;
+            var state = Read(configPath);
+            _displayPath = path;
+            _displayStamp = stamp;
+            _displayLength = length;
+            _displayState = state;
+            return state;
+        }
+    }
+
     internal static QuietState Read(string? configPath = null)
     {
         string value;

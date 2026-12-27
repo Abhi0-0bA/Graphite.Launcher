@@ -124,6 +124,6 @@ internal sealed partial class NotificationBannerWindow : Window
         if (_leaving) return;
         _leaving = true;
         _expiry.Stop();
-        PopupMotion.Exit(this, () => { if (IsVisible) Close(); });
+        PopupMotion.Exit(this, () => { if (IsVisible) Close(); }, banner: true);
     }
 }

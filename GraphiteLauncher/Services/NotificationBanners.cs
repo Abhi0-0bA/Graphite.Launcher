@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 using System.Windows.Media;
@@ -21,6 +22,9 @@ internal static class NotificationBanners
     private static readonly List<NotificationBannerWindow> Visible = [];
     private static DispatcherTimer? _timer;
     private static bool _reading, _baseline;
+    private static bool _pending;
+    private static int _queued;
+    private static UserNotificationListener? _listener;
     private static int _generation;
     private static HashSet<(uint Id, long Time)> _seen = [];
 
@@ -76,6 +80,12 @@ internal static class NotificationBanners
         _generation++;
         _timer?.Stop();
         _timer = null;
+        if (_listener is not null)
+        {
+            try { _listener.NotificationChanged -= OnNotificationChanged; } catch (Exception) { }
+            _listener = null;
+        }
+        _pending = false;
         _baseline = false;
         CloseVisible();
     }
@@ -84,6 +94,18 @@ internal static class NotificationBanners
     {
         foreach (var banner in Visible.ToArray()) banner.Close();
         Visible.Clear();
+    }
+
+    private static void OnNotificationChanged(UserNotificationListener sender, UserNotificationChangedEventArgs args)
+    {
+        if (Interlocked.Exchange(ref _queued, 1) != 0) return;
+        _ = Desktop.Dispatcher.InvokeAsync(() =>
+        {
+            Volatile.Write(ref _queued, 0);
+            if (_timer is null || sender != _listener) return;
+            if (_reading) _pending = true;
+            else _ = Poll();
+        }, DispatcherPriority.Background);
     }
 
     private static async Task Poll()
@@ -97,6 +119,16 @@ internal static class NotificationBanners
             var listener = UserNotificationListener.Current;
             if (listener.GetAccessStatus() != UserNotificationListenerAccessStatus.Allowed)
             { _baseline = false; _seen.Clear(); return; }
+            if (_listener is null)
+            {
+                try
+                {
+                    listener.NotificationChanged += OnNotificationChanged;
+                    _listener = listener;
+                    _timer.Interval = TimeSpan.FromMilliseconds(2500);
+                }
+                catch (Exception) { /* Keep the original fallback cadence if events are unavailable. */ }
+            }
             var current = await listener.GetNotificationsAsync(NotificationKinds.Toast);
             if (_timer is null || generation != _generation) return;
             var fresh = current.Where(n => !_seen.Contains((n.Id, n.CreationTime.UtcTicks)))
@@ -132,7 +164,15 @@ internal static class NotificationBanners
             }
         }
         catch (Exception) { _baseline = false; _seen.Clear(); }
-        finally { _reading = false; }
+        finally
+        {
+            _reading = false;
+            if (_pending && _timer is not null)
+            {
+                _pending = false;
+                _ = Desktop.Dispatcher.InvokeAsync(() => _ = Poll(), DispatcherPriority.Background);
+            }
+        }
     }
 
     private static void Show(RegisteredApp sender, string title, string body, long creationUtcTicks, ImageSource? artwork)

@@ -398,7 +398,7 @@ internal sealed partial class LauncherWindow : Window
     private void BannerChanged(object sender, RoutedEventArgs e) { _bannerChanged = true; Status.Text = "Unsaved changes"; }
     private void RefreshQuietMode()
     {
-        try { QuietSwitch.IsChecked = _pendingPreset?.DoNotDisturb ?? NotificationQuietMode.Read(_store.FilePath).Enabled; }
+        try { QuietSwitch.IsChecked = _pendingPreset?.DoNotDisturb ?? NotificationQuietMode.ReadForDisplay(_store.FilePath).Enabled; }
         catch (Exception) { /* Keep the last valid switch state. */ }
     }
     private void QuietChanged(object sender, RoutedEventArgs e)

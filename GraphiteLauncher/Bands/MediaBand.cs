@@ -28,7 +28,8 @@ internal sealed partial class MediaBand : IDisposable
     private readonly object _playbackLock = new();
     private bool _disposed;
     private readonly object _audioLock = new();
-    private int _busy, _toggling, _pendingRefresh;
+    private int _busy, _toggling, _pendingRefresh, _metadataDirty = 1;
+    private long _nextMetadata;
     private readonly Timer _recheck;
     private int _rechecks;
     private bool? _playing;
@@ -67,7 +68,8 @@ internal sealed partial class MediaBand : IDisposable
                 _layout.Icon(_volume, GraphiteIcons.For("graphite:" + audio.Glyph));
                 _volumeIcon = audio.Glyph;
             }
-            _volume.Subtitle = $"{DockInteraction.VolumeHint} · {(audio.Muted ? "Muted" : audio.Percent + "%")}";
+            var subtitle = $"{DockInteraction.VolumeHint} · {(audio.Muted ? "Muted" : audio.Percent + "%")}";
+            if (_volume.Subtitle != subtitle) _volume.Subtitle = subtitle;
             return audio;
         }
     }
@@ -137,6 +139,16 @@ internal sealed partial class MediaBand : IDisposable
         ScheduleRecheck();
     }
 
+    private void MetadataChanged(GlobalSystemMediaTransportControlsSession sender, MediaPropertiesChangedEventArgs args)
+    {
+        lock (_playbackLock)
+        {
+            if (_disposed || sender != _observed) return;
+            Volatile.Write(ref _metadataDirty, 1);
+        }
+        _ = Task.Run(RefreshAsync);
+    }
+
     private void Observe(GlobalSystemMediaTransportControlsSession? session)
     {
         lock (_playbackLock)
@@ -144,9 +156,18 @@ internal sealed partial class MediaBand : IDisposable
             if (_disposed) return;
             if (_observed != session)
             {
-                if (_observed is not null) _observed.PlaybackInfoChanged -= PlaybackChanged;
+                if (_observed is not null)
+                {
+                    _observed.PlaybackInfoChanged -= PlaybackChanged;
+                    _observed.MediaPropertiesChanged -= MetadataChanged;
+                }
                 _observed = session;
-                if (_observed is not null) _observed.PlaybackInfoChanged += PlaybackChanged;
+                Volatile.Write(ref _metadataDirty, 1);
+                if (_observed is not null)
+                {
+                    _observed.PlaybackInfoChanged += PlaybackChanged;
+                    _observed.MediaPropertiesChanged += MetadataChanged;
+                }
             }
             UpdatePlayback(session);
         }
@@ -200,14 +221,27 @@ internal sealed partial class MediaBand : IDisposable
                 Observe(session);
             }
             // A failed title lookup must not tear down transport subscriptions.
+            // Prefer media-change events; keep a slower fallback for providers
+            // that omit them. Audio and playback still refresh independently.
+            if (Interlocked.Exchange(ref _metadataDirty, 0) == 0 && Environment.TickCount64 < _nextMetadata) return;
+            _nextMetadata = Environment.TickCount64 + 5000;
             GlobalSystemMediaTransportControlsSessionMediaProperties? metadata;
             try { metadata = session is null ? null : await session.TryGetMediaPropertiesAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3)); }
-            catch (Exception) { return; }
+            catch (Exception) { _nextMetadata = Environment.TickCount64 + 1500; return; }
             lock (_playbackLock) { if (_disposed || session != _observed) return; }
             var title = string.IsNullOrWhiteSpace(metadata?.Title) ? "No media" : metadata.Title;
             var id = session?.SourceAppUserModelId ?? "";
             var source = new MediaSource(id, metadata?.Title ?? "");
             var mark = Indicators.Media(id, title, metadata?.AlbumTitle);
+            lock (_playbackLock)
+            {
+                if (_disposed || session != _observed) return;
+                var subtitle = string.IsNullOrWhiteSpace(metadata?.Artist) ? title : $"{title} — {metadata.Artist}";
+                if (_track.Subtitle != subtitle) _track.Subtitle = subtitle;
+                var indices = StringInfo.ParseCombiningCharacters(title);
+                _layout.Value(_track, indices.Length > 24 ? title[..indices[23]] + "…" : title);
+                Volatile.Write(ref _playback, id.Length == 0 ? null : source);
+            }
             if (_source != id + "|" + mark)
             {
                 var artwork = await MediaApp.IconAsync(source, mark);
@@ -215,19 +249,20 @@ internal sealed partial class MediaBand : IDisposable
                 _layout.Icon(_track, artwork);
                 _source = id + "|" + mark;
             }
-            _track.Subtitle = string.IsNullOrWhiteSpace(metadata?.Artist) ? title : $"{title} — {metadata.Artist}";
-            var indices = StringInfo.ParseCombiningCharacters(title);
-            _layout.Value(_track, indices.Length > 24 ? title[..indices[23]] + "…" : title);
-            Volatile.Write(ref _playback, id.Length == 0 ? null : source);
         }
         catch (Exception)
         {
             lock (_playbackLock)
             {
                 if (_manager is not null) _manager.CurrentSessionChanged -= CurrentSessionChanged;
-                if (_observed is not null) _observed.PlaybackInfoChanged -= PlaybackChanged;
+                if (_observed is not null)
+                {
+                    _observed.PlaybackInfoChanged -= PlaybackChanged;
+                    _observed.MediaPropertiesChanged -= MetadataChanged;
+                }
                 _manager = null;
                 _observed = null;
+                Volatile.Write(ref _metadataDirty, 1);
                 UpdatePlayback(null);
             }
             Volatile.Write(ref _playback, null);
@@ -254,7 +289,11 @@ internal sealed partial class MediaBand : IDisposable
             _disposed = true;
             _recheck.Dispose();
             if (_manager is not null) _manager.CurrentSessionChanged -= CurrentSessionChanged;
-            if (_observed is not null) _observed.PlaybackInfoChanged -= PlaybackChanged;
+            if (_observed is not null)
+            {
+                _observed.PlaybackInfoChanged -= PlaybackChanged;
+                _observed.MediaPropertiesChanged -= MetadataChanged;
+            }
         }
     }
 }

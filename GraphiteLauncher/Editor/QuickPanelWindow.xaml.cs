@@ -28,8 +28,11 @@ internal sealed partial class QuickPanelWindow : Window
     private readonly string? _quietConfigPath;
     private PanelRow[] _rows = [];
     private PanelRow[] _rendered = [];
+    private sealed record RowVisual(object Key, UIElement View, VolumeBar? Bar);
+    private List<RowVisual> _visualRows = [];
     private readonly Dictionary<string, VolumeBar> _bars = [];
     private bool _reading, _acting, _closed;
+    private Task _currentRead = Task.CompletedTask;
 
     internal QuickPanelWindow(PanelKind kind, MediaBand? media = null, string? quietConfigPath = null)
     {
@@ -56,7 +59,14 @@ internal sealed partial class QuickPanelWindow : Window
         OutputPicker.Visibility = kind == PanelKind.Mixer ? Visibility.Visible : Visibility.Collapsed;
         _lifetime = new(this, () => _promptOpen || OutputPicker.IsDropDownOpen || _bars.Values.Any(b => b.IsMouseCaptureWithin));
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); else if (e.Key == Key.F5) _ = Read(true); };
-        Loaded += async (_, _) => { Search.Focus(); await Read(true); if (!_closed) _refresh.Start(); };
+        Loaded += async (_, _) =>
+        {
+            Search.Focus();
+            // Present the flyout shell before scanning devices or building rows.
+            await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.Background);
+            await Read(true);
+            if (!_closed) _refresh.Start();
+        };
         _refresh.Tick += async (_, _) => await Read(false);
         Closed += (_, _) => { _closed = true; _refresh.Stop(); if (_active == this) _active = null; };
     }
@@ -85,7 +95,7 @@ internal sealed partial class QuickPanelWindow : Window
 
     private void RefreshQuietMode()
     {
-        try { QuietSwitch.IsChecked = NotificationQuietMode.Read(_quietConfigPath).Enabled; }
+        try { QuietSwitch.IsChecked = NotificationQuietMode.ReadForDisplay(_quietConfigPath).Enabled; }
         catch (Exception) { /* Keep last valid state; a user click reports errors. */ }
     }
 
@@ -99,10 +109,15 @@ internal sealed partial class QuickPanelWindow : Window
         catch (Exception ex) { Status.Text = ex.Message; RefreshQuietMode(); }
     }
 
-    private async Task Read(bool manual)
+    private Task Read(bool manual)
     {
-        if (_closed || _reading || _acting || (!manual && Keyboard.FocusedElement is RichTextBox { Selection.IsEmpty: false })) return;
+        if (_closed || _reading || _acting || (!manual && Keyboard.FocusedElement is RichTextBox { Selection.IsEmpty: false })) return Task.CompletedTask;
         _reading = true;
+        return _currentRead = ReadCore(manual);
+    }
+
+    private async Task ReadCore(bool manual)
+    {
         if (manual) Status.Text = "Refreshing…";
         try
         {
@@ -139,8 +154,8 @@ internal sealed partial class QuickPanelWindow : Window
             if (row.Volume is not null && _bars.TryGetValue(row.Key, out var bar)) bar.Update(row.Volume);
     }
 
-    private static (string, string, string, string, bool, string, bool, bool, PanelKind?, string?, BatterySnapshot?, ImageSource?) Signature(PanelRow row) =>
-        (row.Section, row.Title, row.Detail, row.Glyph, row.Action is not null, row.Key, row.Volume is not null, row.Default, row.Navigate, row.ActionLabel, row.Battery, row.Artwork);
+    private static (string, string, string, string, bool, string, bool, bool, PanelKind?, string?, BatterySnapshot?, ImageSource?, DateTimeOffset?, Models.RegisteredApp?) Signature(PanelRow row) =>
+        (row.Section, row.Title, row.Detail, row.Glyph, row.Action is not null, row.Key, row.Volume is not null, row.Default, row.Navigate, row.ActionLabel, row.Battery, row.Artwork, row.Received, row.Sender);
     private void SearchChanged(object sender, TextChangedEventArgs e)
     {
         if (Hint is null || Rows is null) return;
@@ -156,7 +171,18 @@ internal sealed partial class QuickPanelWindow : Window
     private void Render(bool preserveScroll)
     {
         double offset = preserveScroll ? Scroller.VerticalOffset : 0;
-        Rows.Children.Clear();
+        // Retain unchanged visual instances instead of tearing down the
+        // whole tree (and losing slider focus, scroll and text selection).
+        var reusable = _visualRows.GroupBy(v => v.Key).ToDictionary(g => g.Key, g => new Queue<RowVisual>(g));
+        var next = new List<RowVisual>();
+        RowVisual Add(object key, Func<(UIElement View, VolumeBar? Bar)> factory)
+        {
+            RowVisual visual;
+            if (reusable.TryGetValue(key, out var existing) && existing.TryDequeue(out var old)) visual = old;
+            else { var built = factory(); visual = new(key, built.View, built.Bar); }
+            next.Add(visual);
+            return visual;
+        }
         _bars.Clear();
         _rendered = _rows;
         var query = Search.Text.Trim();
@@ -168,18 +194,45 @@ internal sealed partial class QuickPanelWindow : Window
         string? section = null;
         foreach (var row in visible)
         {
-            if (row.Battery is not null) { Rows.Children.Add(new BatterySummaryView(row.Battery)); continue; }
+            var key = (Signature(row), _expandedKey == row.Key);
+            if (row.Battery is not null) { Add(key, () => (new BatterySummaryView(row.Battery), null)); continue; }
             if (row.Received is not null)
             {
-                Rows.Children.Add(NotificationCard(row));
+                Add(key, () => (NotificationCard(row), null));
                 continue;
             }
             if (section != row.Section)
             {
                 section = row.Section;
-                Rows.Children.Add(new TextBlock { Text = section, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Brushes.Silver,
-                    Margin = new Thickness(13, 15, 10, 6) });
+                Add(("section", section), () => (new TextBlock { Text = section, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Brushes.Silver,
+                    Margin = new Thickness(13, 15, 10, 6) }, null));
             }
+            var visual = Add(key, () => BuildRow(row));
+            if (visual.Bar is { } existingBar && row.Volume is { } currentVolume)
+            {
+                _bars[row.Key] = existingBar;
+                existingBar.Update(currentVolume);
+            }
+        }
+        if (_expandedKey is not null && !_rows.Any(r => r.Key == _expandedKey)) _expandedKey = null;
+        if (next.Count == 0) Add("empty", () => (new TextBlock { Text = "No matching items", Margin = new Thickness(12, 20, 12, 10) }, null));
+        var keep = next.Select(v => v.View).ToHashSet();
+        for (int i = Rows.Children.Count - 1; i >= 0; i--)
+            if (!keep.Contains(Rows.Children[i])) Rows.Children.RemoveAt(i);
+        for (int i = 0; i < next.Count; i++)
+        {
+            var view = next[i].View;
+            if (i < Rows.Children.Count && ReferenceEquals(Rows.Children[i], view)) continue;
+            if (Rows.Children.Contains(view)) Rows.Children.Remove(view);
+            Rows.Children.Insert(i, view);
+        }
+        _visualRows = next;
+        Scroller.ScrollToVerticalOffset(offset);
+    }
+
+    private (UIElement View, VolumeBar? Bar) BuildRow(PanelRow row)
+    {
+            VolumeBar? bar = null;
             var lines = new StackPanel();
             lines.Children.Add(new TextBlock { Text = row.Title, FontWeight = FontWeights.Medium, FontSize = 14, LineHeight = 20, TextWrapping = TextWrapping.Wrap });
             if (row.Detail.Length > 0) lines.Children.Add(new TextBlock { Text = row.Detail, FontSize = 12.5, LineHeight = 18,
@@ -201,15 +254,18 @@ internal sealed partial class QuickPanelWindow : Window
             body.Children.Add(mark);
             if (row.Volume is not null)
             {
-                var bar = new VolumeBar(row.Volume, row.Title, message => Status.Text = message);
-                _bars[row.Key] = bar;
+                bar = new VolumeBar(row.Volume, row.Title, message => Status.Text = message);
                 lines.Children.Add(bar);
             }
             if (row.ActionLabel is not null && row.Action is not null)
             {
                 var action = new Button { Content = row.ActionLabel, Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(8, 0, 0, 0) };
                 DockPanel.SetDock(action, Dock.Right);
-                action.Click += async (_, _) => await Act(row.Action);
+                action.Click += async (_, _) =>
+                {
+                    var current = _rows.FirstOrDefault(r => Signature(r) == Signature(row));
+                    if (current?.Action is not null) await Act(current.Action);
+                };
                 body.Children.Add(action);
             }
             body.Children.Add(lines);
@@ -224,14 +280,9 @@ internal sealed partial class QuickPanelWindow : Window
                     if (current?.Action != null && !await Act(current.Action)) return;
                     if (row.Navigate is PanelKind target) await Navigate(target);
                 };
-                Rows.Children.Add(button);
+                return (button, bar);
             }
-            else Rows.Children.Add(new Border { Padding = new Thickness(12, 8, 12, 8), Child = body });
-        }
-        if (_expandedKey is not null && !_rows.Any(r => r.Key == _expandedKey)) _expandedKey = null;
-        if (Rows.Children.Count == 0) Rows.Children.Add(new TextBlock { Text = "No matching items", Margin = new Thickness(12, 20, 12, 10) });
-        Scroller.UpdateLayout();
-        Scroller.ScrollToVerticalOffset(offset);
+            return (new Border { Padding = new Thickness(12, 8, 12, 8), Child = body }, bar);
     }
 
     private async Task<bool> Act(Func<Task<string?>> action)
@@ -242,7 +293,7 @@ internal sealed partial class QuickPanelWindow : Window
         string? result = null;
         try
         {
-            while (_reading && !_closed) await Task.Delay(50);
+            await _currentRead;
             if (!_closed) result = await action();
         }
         catch (Exception ex) { result = ex.Message; }
@@ -265,7 +316,7 @@ internal sealed partial class QuickPanelWindow : Window
         _acting = true;
         try
         {
-            while (_reading && !_closed) await Task.Delay(50);
+            await _currentRead;
             if (_closed) return;
             _kind = kind;
             if (kind == PanelKind.Mixer) OutputPicker.SelectedItem = "Default device";

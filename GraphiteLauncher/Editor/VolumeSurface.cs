@@ -1,5 +1,6 @@
 // Publisher: Abhiraj Singh
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
@@ -23,6 +24,8 @@ internal sealed partial class VolumeSurface : Window
     private readonly DispatcherTimer _expiry = new() { Interval = TimeSpan.FromMilliseconds(350) };
     private int _remainder;
     private long _lastChange;
+    private readonly Queue<(bool Toggle, int Delta)> _requests = new();
+    private bool _draining;
 
     [LibraryImport("user32")]
     private static partial int SetWindowPos(nint hwnd, nint after, int x, int y, int width, int height, uint flags);
@@ -41,11 +44,11 @@ internal sealed partial class VolumeSurface : Window
         MouseWheel += Scroll;
         MouseLeftButtonUp += (_, _) => { Hide(); QuickPanelWindow.Open(PanelKind.Audio, _media); };
         MouseLeave += (_, _) => Hide();
-        MouseRightButtonDown += async (_, _) => { await ChangeAsync(true, 0); Hide(); };
-        _expiry.Tick += async (_, _) =>
+        MouseRightButtonDown += (_, _) => { Enqueue(true, 0); Hide(); };
+        _expiry.Tick += (_, _) =>
         {
             if (!IsMouseOver || Environment.TickCount64 - _lastChange > 15000) Hide();
-            else await ChangeAsync(false, 0);
+            else if (!_draining && _requests.Count == 0) Enqueue(false, 0);
         };
         IsVisibleChanged += (_, _) => _expiry.IsEnabled = IsVisible;
     }
@@ -61,24 +64,44 @@ internal sealed partial class VolumeSurface : Window
         Show();
     }
 
-    private async void Scroll(object sender, MouseWheelEventArgs e)
+    private void Scroll(object sender, MouseWheelEventArgs e)
     {
         e.Handled = true;
         _remainder += e.Delta;
         var steps = _remainder / Mouse.MouseWheelDeltaForOneLine;
         _remainder %= Mouse.MouseWheelDeltaForOneLine;
-        if (steps != 0) await ChangeAsync(false, 2 * steps);
+        if (steps != 0) Enqueue(false, 2 * steps);
     }
 
-    private async Task ChangeAsync(bool toggle, int delta)
+    private void Enqueue(bool toggle, int delta)
     {
+        if (toggle || delta != 0) _lastChange = Environment.TickCount64;
+        _requests.Enqueue((toggle, delta));
+        if (!_draining) _ = DrainAsync();
+    }
+
+    // One audio request at a time; combine adjacent same-direction wheel
+    // events without changing ordering of reversals or mute toggles.
+    private async Task DrainAsync()
+    {
+        _draining = true;
         try
         {
-            if (toggle || delta != 0) _lastChange = Environment.TickCount64;
-            var state = await Task.Run(() => _media.Adjust(toggle, delta));
-            UpdateIcon(state);
+            while (_requests.TryDequeue(out var request))
+            {
+                var (toggle, delta) = request;
+                while (!toggle && delta != 0 && _requests.TryPeek(out var next) && !next.Toggle && Math.Sign(next.Delta) == Math.Sign(delta))
+                {
+                    _requests.Dequeue();
+                    delta = Math.Clamp(delta + next.Delta, -100, 100);
+                }
+                var amount = delta;
+                var state = await Task.Run(() => _media.Adjust(toggle, amount));
+                if (IsVisible) UpdateIcon(state);
+            }
         }
-        catch (Exception) { Hide(); }
+        catch (Exception) { _requests.Clear(); Hide(); }
+        finally { _draining = false; }
     }
 
     private void UpdateIcon(AudioEndpoint state)

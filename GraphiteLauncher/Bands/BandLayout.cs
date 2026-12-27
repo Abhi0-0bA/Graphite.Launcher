@@ -116,8 +116,9 @@ internal sealed class BandLayout(WrappedDockItem band, string prefix)
         lock (_gate)
         {
             _values[item] = value;
-            item.Title = _settings.TryGetValue(item, out var entry) && !ControlPresets.ShowsLabel(entry)
+            var title = _settings.TryGetValue(item, out var entry) && !ControlPresets.ShowsLabel(entry)
                 ? string.Empty : value;
+            if (item.Title != title) item.Title = title;
         }
     }
 

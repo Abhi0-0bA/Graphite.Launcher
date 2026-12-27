@@ -19,7 +19,7 @@ internal sealed class VolumeBar : DockPanel
         Margin = new Thickness(7, 0, 8, 0) };
     private readonly TextBlock _percent = new() { Width = 42, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
     private readonly Image _speaker = new() { Width = 17, Height = 17 };
-    private readonly DispatcherTimer _debounce = new() { Interval = TimeSpan.FromMilliseconds(100) };
+    private readonly DispatcherTimer _debounce = new() { Interval = TimeSpan.FromMilliseconds(40) };
     private readonly Action<string> _error;
     private PanelVolume _volume;
     private bool _updating, _writing;
@@ -45,8 +45,9 @@ internal sealed class VolumeBar : DockPanel
             _pending = (int)Math.Round(_slider.Value);
             _percent.Text = _pending.Value + "%";
             _lastEdit = Environment.TickCount64;
-            _debounce.Stop();
-            _debounce.Start();
+            // Rate-limit instead of restarting the timer on every movement:
+            // audio follows a continuous drag while the last value wins.
+            if (!_debounce.IsEnabled && !_writing) _debounce.Start();
         };
         _debounce.Tick += async (_, _) => { _debounce.Stop(); await Flush(); };
         Unloaded += async (_, _) => { _debounce.Stop(); await Flush(); };
@@ -63,7 +64,11 @@ internal sealed class VolumeBar : DockPanel
                 _lastEdit = Environment.TickCount64;
             }
             catch (Exception ex) { _error(ex.Message); }
-            finally { _writing = false; }
+            finally
+            {
+                _writing = false;
+                if (_pending.HasValue && !_debounce.IsEnabled) _debounce.Start();
+            }
         };
     }
 
@@ -96,6 +101,10 @@ internal sealed class VolumeBar : DockPanel
             }
         }
         catch (Exception ex) { _error(ex.Message); }
-        finally { _writing = false; _lastEdit = Environment.TickCount64; }
+        finally
+        {
+            _writing = false; _lastEdit = Environment.TickCount64;
+            if (_pending.HasValue && !_debounce.IsEnabled) _debounce.Start();
+        }
     }
 }

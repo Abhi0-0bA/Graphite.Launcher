@@ -93,6 +93,7 @@ internal sealed partial class DockInteraction : IDisposable
             _ = GetWindowThreadProcessId(window, out var pid);
             if (pid != _pid)
             {
+                var wasHost = _isHost;
                 _pid = pid;
                 _isHost = false;
                 if (pid > 0 && pid != Environment.ProcessId)
@@ -100,6 +101,8 @@ internal sealed partial class DockInteraction : IDisposable
                     using var process = Process.GetProcessById((int)pid);
                     _isHost = process.ProcessName is "Microsoft.CmdPal.UI" or "PowerToys.CommandPalette" or "CommandPalette";
                 }
+                if (wasHost != _isHost && !_disposed)
+                    _timer.Change(_isHost ? 50 : 125, _isHost ? 50 : 125);
             }
             if (!_isHost)
             {
