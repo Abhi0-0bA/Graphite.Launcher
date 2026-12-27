@@ -1,3 +1,4 @@
+// Publisher: Abhiraj Singh
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -494,8 +495,8 @@ internal sealed partial class LauncherWindow : Window
             {
                 if (keys.WinE == "Custom" && (!File.Exists(keys.CustomPath) || keys.CustomPath.StartsWith(@"\\", StringComparison.Ordinal)))
                     throw new InvalidDataException("Choose an existing local app for Win + E.");
-                if (HotkeyService.Interpreter is null) throw new InvalidOperationException("Install AutoHotkey v2 before enabling shortcuts.");
-                if (File.Exists(DesktopMigration.StartupShortcut) && !_store.Hotkeys.Enabled)
+                if ((keys.WinE != "Explorer" || keys.WinKey != "Start") && HotkeyService.Interpreter is null && keys != _store.Hotkeys) throw new InvalidOperationException("Install AutoHotkey v2 before enabling shortcuts.");
+                if ((keys.WinE != "Explorer" || keys.WinKey != "Start") && File.Exists(DesktopMigration.StartupShortcut) && !_store.Hotkeys.Enabled)
                     throw new InvalidOperationException("Retire your old Command Palette startup script first in AutoHotkey.");
                 if (keys.WinE == "Custom" && (keys.CustomPath != _store.Hotkeys.CustomPath || !_store.Hotkeys.Enabled) &&
                     !Confirm("Enable Win + E for this executable?\n\n" + keys.CustomPath)) return;

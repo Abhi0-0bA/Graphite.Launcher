@@ -1,3 +1,4 @@
+// Publisher: Abhiraj Singh
 using GraphiteLauncher.Models;
 using GraphiteLauncher.Services;
 

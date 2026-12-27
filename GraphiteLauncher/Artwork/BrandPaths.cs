@@ -1,6 +1,7 @@
 // Monochrome marks from Simple Icons v13.21.0 (CC0-1.0).
 // https://github.com/simple-icons/simple-icons/tree/13.21.0/icons
 // Each mark belongs to the respective brand owner.
+// Graphite Launcher publisher: Abhiraj Singh
 namespace GraphiteLauncher.Artwork;
 
 internal static class BrandPaths

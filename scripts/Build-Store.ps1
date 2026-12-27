@@ -1,3 +1,4 @@
+# Publisher: Abhiraj Singh
 # Build an unsigned Store upload and verify the actual embedded manifest.
 # The development installer shares a default filename, so only copy a package
 # with the reserved identity into the dedicated upload directory.

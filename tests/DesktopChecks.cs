@@ -1,3 +1,4 @@
+// Publisher: Abhiraj Singh
 using System;
 using System.IO;
 using System.Linq;
@@ -638,11 +639,16 @@ internal static class DesktopChecks
             CheckLayout(save);
             save.SettingsTab.IsChecked = true;
             save.LiveTraySwitch.IsChecked = true;
+            save.CloseToTraySwitch.IsChecked = false;
+            save.WinKeyPicker.SelectedValue = "Start";
+            save.WinEPicker.SelectedValue = "Explorer";
             save.SaveButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
             if (save.Status.Text != "Changes applied.") throw new InvalidDataException("Save confirmation missing");
             save.SaveButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
             if (save.Status.Text != "Changes applied.") throw new InvalidDataException("Repeat save failed");
             var updated = store.Load();
+            if (store.CloseToTray || store.Hotkeys is not { Enabled: false, WinKey: "Start", WinE: "Explorer" })
+                throw new InvalidDataException("Saved automation settings did not survive a reload");
             if (!store.EditorShortcutConfigured || updated.Count(x => x.Kind == "editor") != 1 ||
                 store.MainWithEditor(updated.Where(x => x.Kind != "editor").ToList()).Any(x => x.Kind == "editor") ||
                 store.Senders["test.sender"].Banner || !store.Senders["test.sender"].Center) throw new InvalidDataException("Editor shortcut or center-only sender");

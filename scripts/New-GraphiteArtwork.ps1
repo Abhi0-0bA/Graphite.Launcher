@@ -1,3 +1,4 @@
+# Publisher: Abhiraj Singh
 # Render Graphite's folded G from a 100-unit master into native Windows assets.
 # Run from an STA PowerShell on Windows. No downloads or design tools required.
 $ErrorActionPreference = "Stop"

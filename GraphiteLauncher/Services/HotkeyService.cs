@@ -36,6 +36,7 @@ internal static class HotkeyService
         if (!settings.Enabled || (settings.WinE == "Explorer" && settings.WinKey == "Start")) return;
         try
         {
+            if (File.Exists(DesktopMigration.StartupShortcut)) throw new InvalidOperationException("Retire the old Command Palette startup script first.");
             var exe = Interpreter ?? throw new FileNotFoundException("Install AutoHotkey v2 to enable shortcuts.");
             if (!File.Exists(Template)) throw new FileNotFoundException("Shortcut preset is missing.");
             if (settings.WinE == "Custom" && (!File.Exists(settings.CustomPath) ||
@@ -49,8 +50,18 @@ internal static class HotkeyService
             info.ArgumentList.Add(settings.WinE);
             info.ArgumentList.Add(settings.WinE == "Custom" ? settings.CustomPath : "");
             info.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            _process = Process.Start(info);
+            _process = Process.Start(info) ?? throw new InvalidOperationException("AutoHotkey did not start.");
             _current = settings;
+            var child = _process;
+            child.Exited += (_, _) => _ = Editor.Desktop.Dispatcher.InvokeAsync(() =>
+            {
+                if (_process != child) return;
+                Error = $"AutoHotkey stopped (exit {child.ExitCode}). Check the v2 installation and refresh.";
+                _process = null;
+                _current = null;
+                child.Dispose();
+            });
+            child.EnableRaisingEvents = true;
         }
         catch (Exception ex) { Error = ex.Message; }
     }

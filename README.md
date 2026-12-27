@@ -217,6 +217,8 @@ The Debug executable also accepts `--check-desktop` for non-interactive WPF, ico
 
 ## Attribution
 
+Graphite Launcher's publisher and developer is **Abhiraj Singh**. Release and MSI builds check package versions, author, company, publisher display names, editor footer, installer manufacturer, CODEOWNERS and the two empty files under `.github/ownership`. Run `scripts/Test-Publisher.ps1` separately to check these values. These checks detect accidental changes. Repository permissions and branch rules control merge access, and package signatures establish trust. Keep private signing material outside the repository.
+
 The Microsoft starter template comes from PowerToys commit 0aadbb8c8229ad86d92aa143fc94b909ee47d173. See LICENSE-MICROSOFT.txt, the source headers and the official guides for [extensions](https://learn.microsoft.com/windows/powertoys/command-palette/creating-an-extension) and [Dock support](https://learn.microsoft.com/windows/powertoys/command-palette/adding-dock-support).
 
 Graphite Monochrome v2 uses Lucide 0.456.0 outline icon artwork supplied by the project owner. Attribution and license are included in GraphiteLauncher/Assets/Graphite/LICENSE-LUCIDE.txt. Microsoft, PowerToys, and application names belong to their respective owners. This is an independent project, not affiliated with Microsoft.

@@ -1,3 +1,4 @@
+// Publisher: Abhiraj Singh
 using System;
 using System.Windows;
 using System.Windows.Media;
@@ -14,13 +15,15 @@ internal static class PopupMotion
         var shift = new TranslateTransform();
         root.RenderTransform = shift;
         root.Opacity = 0;
-        window.Loaded += (_, _) =>
+        window.Loaded += AnimateOnce;
+        void AnimateOnce(object sender, RoutedEventArgs args)
         {
+            window.Loaded -= AnimateOnce;
             root.Opacity = 1;
             root.BeginAnimation(UIElement.OpacityProperty, Ease(0, 1, banner ? 160 : 120));
             shift.BeginAnimation(banner ? TranslateTransform.XProperty : TranslateTransform.YProperty,
                 Ease(banner ? 24 : -9, 0, banner ? 220 : 155));
-        };
+        }
     }
 
     internal static void Exit(Window window, Action finish)

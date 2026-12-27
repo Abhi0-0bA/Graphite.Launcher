@@ -1,3 +1,4 @@
+// Publisher: Abhiraj Singh
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -137,6 +138,8 @@ internal sealed class ConfigurationStore
             if (expected is not null && File.ReadAllText(FilePath) != expected)
                 throw new IOException("Configuration changed elsewhere. Reopen the editor to load those changes.");
             File.Move(temp, FilePath, overwrite: expected is not null);
+            CloseToTray = config.CloseToTray;
+            Hotkeys = config.Hotkeys ?? new();
         }
         finally { File.Delete(temp); }
     }

@@ -8,6 +8,7 @@ param(
     [switch]$LayoutOnly
 )
 $ErrorActionPreference = 'Stop'
+& (Join-Path $PSScriptRoot 'Test-Publisher.ps1')
 $arch = $Architecture.ToLowerInvariant()
 $root = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $root 'GraphiteLauncher'

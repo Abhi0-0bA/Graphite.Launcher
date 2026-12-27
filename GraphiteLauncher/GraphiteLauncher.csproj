@@ -1,3 +1,4 @@
+<!-- Publisher: Abhiraj Singh -->
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <ApplicationIcon>Assets\Graphite\Graphite.ico</ApplicationIcon>
@@ -27,6 +28,9 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
+  <Target Name="CheckPublisher" BeforeTargets="PrepareForBuild" Condition="'$(Configuration)' == 'Release'">
+    <Exec Command="powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\scripts\Test-Publisher.ps1&quot;" />
+  </Target>
   <Target Name="PrepareNotificationArt" BeforeTargets="PrepareForBuild"
           Inputs="..\scripts\Prepare-Art.ps1;Services\ForwardedApps.cs;..\NOTICE.md;..\licenses\Apache-2.0.txt"
           Outputs="obj\art\NotificationArt.zip">

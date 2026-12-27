@@ -1,3 +1,4 @@
+// Publisher: Abhiraj Singh
 using System;
 using GraphiteLauncher.Artwork;
 using System.Diagnostics;

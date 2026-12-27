@@ -40,10 +40,15 @@ internal sealed partial class LauncherWindow
         MigrateScript.Visibility = File.Exists(DesktopMigration.StartupShortcut) ? Visibility.Visible : Visibility.Collapsed;
         HotkeyStatus.Text = HotkeyService.Error ?? (HotkeyService.Running ? "AutoHotkey v2 is running your shortcuts."
             : installed ? "AutoHotkey v2 is installed." : "AutoHotkey v2 is required for custom shortcuts.");
-        if (MigrateScript.IsVisible) HotkeyStatus.Text += " Retire your old Startup copy to avoid shortcut conflicts.";
+        if (MigrateScript.Visibility == Visibility.Visible) HotkeyStatus.Text += " Retire your old Startup copy to avoid shortcut conflicts.";
     }
 
-    private void CheckAhk(object sender, RoutedEventArgs e) => RefreshAutomation();
+    private void CheckAhk(object sender, RoutedEventArgs e)
+    {
+        if (LauncherSession.Current is not null && _store.Hotkeys.Enabled && !HotkeyService.Running)
+            HotkeyService.Apply(_store.Hotkeys);
+        RefreshAutomation();
+    }
     private void InstallAhk(object sender, RoutedEventArgs e)
     {
         try { HotkeyService.Install(); Status.Text = "After setup, select Refresh."; }

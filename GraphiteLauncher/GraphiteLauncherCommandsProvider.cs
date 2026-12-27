@@ -1,3 +1,4 @@
+// Publisher: Abhiraj Singh
 using System;
 using GraphiteLauncher.Bands;
 using GraphiteLauncher.Editor;
