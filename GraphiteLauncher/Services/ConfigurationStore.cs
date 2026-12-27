@@ -19,6 +19,7 @@ internal sealed class ConfigurationStore
             result.Add(LauncherPresets.Unique(LauncherPresets.Create("Graphite Launcher", []), result));
         return result;
     }
+    internal bool RunningLabels { get; private set; }
     internal bool RunningApps { get; private set; }
     internal bool HardwareAcceleration { get; private set; }
     internal List<LauncherEntry> Media { get; private set; } = [.. ControlPresets.Media];
@@ -77,6 +78,7 @@ internal sealed class ConfigurationStore
             Media = config.Media ?? [.. ControlPresets.Media];
             SystemInfo = config.SystemInfo ?? [.. ControlPresets.SystemInfo];
             RunningApps = config.RunningApps;
+            RunningLabels = config.RunningLabels;
             HardwareAcceleration = config.HardwareAcceleration;
             LiveTrayEnabled = config.LiveTrayEnabled;
             HideTaskbar = config.HideTaskbar;
@@ -146,6 +148,7 @@ internal sealed class ConfigurationStore
             CloseToTray = config.CloseToTray;
             Hotkeys = config.Hotkeys ?? new();
             RunningApps = config.RunningApps;
+            RunningLabels = config.RunningLabels;
             HardwareAcceleration = config.HardwareAcceleration;
         }
         finally { File.Delete(temp); }

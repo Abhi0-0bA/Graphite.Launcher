@@ -95,7 +95,6 @@
                     <TextBlock Text="Graphite" FontWeight="SemiBold" FontSize="23"/>
                 </StackPanel>
                 <TextBlock Text="Dock" Style="{StaticResource NavGroup}"/>
-                <RadioButton x:Name="MainTab" Tag="&#xE71D;" GroupName="GraphiteNavigation" Style="{StaticResource Tab}" Content="Main Applications" Checked="SwitchTab"/>
                 <RadioButton x:Name="RunningTab" Tag="&#xE7C4;" GroupName="GraphiteNavigation" Style="{StaticResource Tab}" Content="Running Applications" Checked="SwitchTab"/>
                 <RadioButton x:Name="SystemTab" Tag="&#xE7F4;" GroupName="GraphiteNavigation" Style="{StaticResource Tab}" Content="System Band" Checked="SwitchTab"/>
                 <RadioButton x:Name="MediaTab" Tag="&#xE8D6;" GroupName="GraphiteNavigation" Style="{StaticResource Tab}" Content="Media Controls" Checked="SwitchTab"/>
@@ -118,11 +117,23 @@
                       AutomationProperties.Name="Launcher preset"/>
         </DockPanel>
         <DockPanel Grid.Column="1" x:Name="LauncherPanel" Grid.Row="1">
+            <Border x:Name="RunningPage" DockPanel.Dock="Top" Style="{StaticResource Surface}" Padding="16,10">
+                <WrapPanel VerticalAlignment="Center">
+                    <TextBlock Text="Show running apps" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <CheckBox x:Name="RunningSwitch" Style="{StaticResource FeatureSwitch}" Click="RunningChanged" AutomationProperties.Name="Show running apps alongside pins" Margin="0,0,24,0"/>
+                    <TextBlock Text="Show labels" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <CheckBox x:Name="RunningLabels" Style="{StaticResource FeatureSwitch}" Click="RunningChanged" AutomationProperties.Name="Show labels" Margin="0,0,20,0"/>
+                    <Button Content="Refresh" Click="RefreshRunning" ToolTip="Refresh open windows"/>
+                </WrapPanel>
+            </Border>
             <Border DockPanel.Dock="Top" Style="{StaticResource Surface}" Background="#101113" Padding="15,9" MinHeight="52">
                 <DockPanel>
                     <TextBlock Text="Dock preview" VerticalAlignment="Center" Foreground="#AEB3BC" FontSize="12" Margin="0,0,16,0"/>
                     <ScrollViewer VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Auto">
-                        <StackPanel Orientation="Horizontal" x:Name="PreviewStrip" VerticalAlignment="Center"/>
+                        <StackPanel Orientation="Horizontal">
+                            <StackPanel Orientation="Horizontal" x:Name="PreviewStrip" VerticalAlignment="Center"/>
+                            <StackPanel Orientation="Horizontal" x:Name="RunningStrip" VerticalAlignment="Center"/>
+                        </StackPanel>
                     </ScrollViewer>
                 </DockPanel>
             </Border>
@@ -134,7 +145,7 @@
             </Grid.ColumnDefinitions>
             <Border Background="#222326" CornerRadius="12" Padding="8">
                 <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="Dock order" FontWeight="SemiBold" Margin="10,6,0,7"/>
+                    <TextBlock x:Name="OrderLabel" DockPanel.Dock="Top" Text="Dock order" FontWeight="SemiBold" Margin="10,6,0,7"/>
                     <DockPanel DockPanel.Dock="Bottom" Margin="4,6,4,4" LastChildFill="False">
                         <Button x:Name="Up" Content="↑" Width="36" ToolTip="Move up" AutomationProperties.Name="Move up" Click="MoveUp"/>
                         <Button x:Name="Down" Content="↓" Width="36" ToolTip="Move down" AutomationProperties.Name="Move down" Margin="6,0,0,0" Click="MoveDown"/>
@@ -245,44 +256,6 @@
                         </StackPanel>
                     </Border>
                 </StackPanel>
-                <StackPanel x:Name="RunningPage" Visibility="Collapsed">
-                    <Border Style="{StaticResource Surface}">
-                        <DockPanel>
-                            <CheckBox x:Name="RunningSwitch" DockPanel.Dock="Right" Style="{StaticResource FeatureSwitch}"
-                                      Click="FeatureChanged" AutomationProperties.Name="Track open windows" Margin="14,0,0,0"/>
-                            <StackPanel>
-                                <TextBlock Text="Track open windows" FontSize="16" FontWeight="SemiBold"/>
-                                <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap"
-                                           Text="Show an icon for each open window, including minimized windows. Turn this off to stop scanning."/>
-                            </StackPanel>
-                        </DockPanel>
-                    </Border>
-                    <Border Style="{StaticResource Surface}">
-                        <StackPanel>
-                            <TextBlock Text="Add the band to your Dock" FontSize="16" FontWeight="SemiBold"/>
-                            <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap"
-                                       Text="Save changes, then right-click the Dock background and choose Edit Dock. Select + in any section, add Graphite Launcher: Running Applications and save the layout."/>
-                            <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap"
-                                       Text="Click an icon to bring its window forward. Right-click to pin it to Main Applications or close the window."/>
-                            <Button Content="Open Dock settings" HorizontalAlignment="Left" Click="OpenDockSettings" Margin="0,12,0,0"/>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource Surface}" x:Name="RunningPreview" Visibility="Collapsed">
-                        <StackPanel>
-                            <DockPanel>
-                                <Button DockPanel.Dock="Right" Content="Refresh" Click="RefreshRunning"/>
-                                <TextBlock x:Name="RunningCount" Text="Open windows" VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold"/>
-                            </DockPanel>
-                            <ItemsControl x:Name="RunningRows" Margin="0,8,0,0">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <TextBlock Text="{Binding Caption}" ToolTip="{Binding Caption}" TextTrimming="CharacterEllipsis" Margin="0,5" Foreground="#D8DBDF"/>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
                 <StackPanel x:Name="GeneralPage">
                     <Border Style="{StaticResource Surface}">
                         <StackPanel>
@@ -325,7 +298,7 @@
                         <TextBlock Text="Band defaults" FontSize="16" FontWeight="SemiBold"/>
                         <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Text="Replace a band in this draft. Save changes to apply."/>
                         <WrapPanel Margin="0,8,0,0">
-                            <Button Content="Reset Main Applications" Tag="apps" Click="ResetBand" Margin="0,0,8,4"/>
+                            <Button Content="Reset pinned apps" Tag="apps" Click="ResetBand" Margin="0,0,8,4"/>
                             <Button Content="Reset System Band" Tag="system" Click="ResetBand" Margin="0,0,0,4"/>
                         </WrapPanel>
                     </StackPanel></Border>

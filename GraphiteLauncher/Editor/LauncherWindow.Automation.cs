@@ -149,5 +149,7 @@ internal sealed partial class LauncherWindow
             image.Source = PreviewFor(ControlPresets.Preview(Entries[i]));
             image.ToolTip = Entries[i].Name;
         }
+        PreviewStrip.Visibility = _tab == 0 ? Visibility.Collapsed : Visibility.Visible;
+        DrawRunningPreview();
     }
 }

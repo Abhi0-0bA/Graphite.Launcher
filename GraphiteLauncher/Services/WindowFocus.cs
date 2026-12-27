@@ -49,7 +49,7 @@ internal static unsafe partial class WindowFocus
         return Focus(search.Window);
     }
 
-    private static string? ShortcutExecutable(string path)
+    internal static string? ShortcutExecutable(string path)
     {
         object? shell = null, shortcut = null;
         try

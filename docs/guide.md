@@ -14,7 +14,7 @@ A repeated entire band can be a second pin in PowerToys' saved layout. Exit Powe
 
 ## Customize the Dock
 
-Open **Graphite Launcher** from Windows Start or run **Configure Graphite Launcher** in Command Palette. Choose **Main Applications**, **Media Controls** or **System Band**. Pick a preset and click **Add**. You can add apps or custom shortcuts to these three bands. Select a row to edit its name, choose an installed app, browse for an executable or shortcut, or pick an icon. Use the arrows to set the Dock order. **Save changes** writes all three lists locally and the extension watches for updates. **Close** follows the tray setting. Only saved edits reach the Dock.
+Open **Graphite Launcher** from Windows Start or run **Configure Graphite Launcher** in Command Palette. Choose **Running Applications**, **Media Controls** or **System Band**. Pick a preset and click **Add**. You can add apps or custom shortcuts to these three bands. Select a row to edit its name, choose an installed app, browse for an executable or shortcut, or pick an icon. Use the arrows to set the Dock order. **Save changes** writes all three lists locally and the extension watches for updates. **Close** follows the tray setting. Only saved edits reach the Dock.
 
 The Dock preview follows the current draft. The sidebar groups Dock, Personalization and Settings, with a direct link to the project on GitHub.
 
@@ -32,8 +32,8 @@ Use **Save note** to keep a scratchpad in a local plain-text file alongside your
 
 Use **Edit Dock** to add any combination of the three Graphite bands, then save the layout.
 
-- **Running Applications** is available under **Dock** in Graphite. Enable **Track open windows**, save, then use **Edit Dock → +** in Command Palette to add the band. [See setup and rendering preferences](desktop-features.md).
-- **Main Applications** restores matching windows before launching. The launcher matches registered app IDs and full executable paths. Windows can limit focus changes. Shortcuts, tray apps and hosted windows can fall back to normal launch.
+- **Running Applications** is available under **Dock** in Graphite. Enable **Show running apps**, save, then use **Edit Dock → +** in Command Palette to add the band. [See setup and rendering preferences](desktop-features.md).
+- **Running Applications** restores matching windows before launching. The launcher matches registered app IDs and full executable paths. Windows can limit focus changes. Shortcuts, tray apps and hosted windows can fall back to normal launch.
 - **Media player controls** has previous, play/pause, next, one speaker, and the current track. Click the speaker to open the audio panel; use the wheel to adjust volume or right-click the hover surface to mute. The button shows Pause during playback and Play when paused. Graphite reads Windows media session events and checks again after transitions, independently of title and artwork lookups. Click the track to restore or activate the application that owns the current Windows media session. Graphite looks for a matching window by its shell or process app ID, or a recognized executable, preferring a window whose title contains the media title. Tray-only players are activated via their registered app or existing executable (including Spotify's single-instance behavior). Full title and artist remain in the tooltip. Artwork uses recognized monochrome marks, registered app logos or the installed executable's icon, including Microsoft Edge. YouTube is shown only when Windows metadata identifies it; otherwise the actual browser icon (or a browser glyph if unavailable) is shown. Windows does not expose a browser tab ID or reliable website identity through the media session, and can restrict foreground activation.
 - **System Band** opens native Graphite Wi-Fi, Bluetooth and notification panels without needing the taskbar. Each connected accessory reporting a percentage gets its own indicator. Windows device categories and names distinguish phones, mice, keyboards and headphones. Click a percentage for details. The computer charge, local digital clock and Notification Center complete the band.
 
@@ -45,7 +45,7 @@ Click the Wi-Fi, Bluetooth, bell or speaker icon to open a searchable Graphite p
 
 ### Graphite Notifications
 
-Graphite Launcher opens the editor from Main Applications. Remove it and save to hide it, or add it again from the preset picker.
+Graphite Launcher opens the editor from Running Applications. Remove it and save to hide it, or add it again from the preset picker.
 
 Open Notifications and select an installed app or recent sender. The switch controls both Graphite destinations. The checkboxes select banners and notification center independently. Mutes pause only banners for 15, 30 or 60 minutes or until unmuted. Timed periods start when selected. Save changes to apply these choices. Presets retain sender rules and absolute expiry times. Global DND and the banner preference still apply. Clear all dismisses only senders included in the Graphite center. Windows controls native pop-ups, sounds and lock-screen previews separately. The notification settings link opens Windows settings for those options.
 

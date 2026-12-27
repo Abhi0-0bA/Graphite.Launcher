@@ -14,9 +14,11 @@ New profiles start with Browser, Terminal, an AI app, a music player and File Ex
 
 The **System Band** starts with System tray, Wi-Fi, Bluetooth, Battery, Clock and Notification center. Device batteries remain available as an extra control.
 
-Graphite always lists **Running Applications** in the Dock catalog. In Graphite, open **Dock → Running Applications**, turn on **Track open windows** and save. The page shows a snapshot of eligible windows. Choose **Refresh** for an updated list.
+**Running Applications** combines saved shortcuts and open apps. Existing Main Applications shortcuts become pins in their saved order. In Command Palette, remove the old band from the layout if present and use **Edit Dock → + → Graphite Launcher: Running Applications**.
 
-In Command Palette, right-click the Dock background, select **Edit Dock**, click **+** and add **Graphite Launcher: Running Applications**. Save the layout. Reload extensions once after upgrading if the old catalog is still visible. Click a window to focus it. Right-click to bring it forward, pin it to Main Applications or request a normal close. Remove pins from Main Applications. Turning off tracking clears the band and stops enumeration without removing it from the catalog.
+In Graphite, open **Dock → Running Applications**. Turn **Show running apps** off for pins only or on to append open apps. **Show labels** controls the whole band. Refresh the preview to see current windows, then save. The live band updates automatically.
+
+Click a pin to launch or focus it. Right-click an open app to pin, unpin or close its selected window. Unpinning keeps an open app visible until it closes when tracking is enabled. Multiple windows with the same identity share one slot.
 
 Graphite first matches an existing window by executable or app identity. For tray-only apps it tries an exact live tray match when that integration is active, then relies on the app's own activation behavior. Windows foreground restrictions and apps that accept multiple instances can affect the result.
 

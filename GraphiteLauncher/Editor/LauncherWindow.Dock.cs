@@ -12,45 +12,81 @@ namespace GraphiteLauncher.Editor;
 internal sealed partial class LauncherWindow
 {
     private int _previewGeneration;
+    private System.Collections.Generic.List<RunningWindow> _windows = [];
+    private readonly System.Collections.Generic.Dictionary<string, System.Windows.Media.Imaging.BitmapSource> _appIcons = new();
 
     private void ClearRunningPreview()
     {
         _previewGeneration++;
-        RunningRows.ItemsSource = null;
-        RunningPreview.Visibility = Visibility.Collapsed;
+        _windows.Clear();
+        RunningStrip.Children.Clear();
+    }
+
+    private void RunningChanged(object sender, RoutedEventArgs e)
+    {
+        FeatureChanged(sender, e);
+        if (sender == RunningSwitch) RefreshRunning(sender, e);
+        else DrawRunningPreview();
     }
 
     private async void RefreshRunning(object sender, RoutedEventArgs e)
     {
         ClearRunningPreview();
-        if (!_store.RunningApps || !IsVisible || RunningTab.IsChecked != true) return;
-        var version = _previewGeneration;
-        RunningPreview.Visibility = Visibility.Visible;
-        RunningCount.Text = "Checking open windows…";
+        DrawRunningPreview();
+        if (RunningSwitch.IsChecked != true || !IsVisible || RunningTab.IsChecked != true) return;
+        int version = _previewGeneration;
         try
         {
             var windows = await Task.Run(WindowFocus.Windows);
             if (version != _previewGeneration) return;
-            RunningCount.Text = windows.Count == 1 ? "1 open window" : $"{windows.Count} open windows";
-            RunningRows.ItemsSource = windows;
+            _windows = windows;
+            DrawRunningPreview();
         }
-        catch (Exception ex) { if (version == _previewGeneration) RunningCount.Text = ex.Message; }
+        catch (Exception ex) { if (version == _previewGeneration) Status.Text = ex.Message; }
     }
 
-    private void OpenDockSettings(object sender, RoutedEventArgs e)
+    private void DrawRunningPreview()
     {
-        try { BandCommand.Open("x-cmdpal://settings/dock"); }
-        catch (Exception ex) { Status.Text = ex.Message; }
+        RunningStrip.Children.Clear();
+        if (_tab != 0 || RunningTab.IsChecked != true) return;
+        var slots = RunningBand.Merge(_lists[0], _windows);
+        foreach (var slot in slots)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 0, 8, 0),
+                ToolTip = slot.Window?.Caption ?? slot.Name };
+            var icon = slot.Pin?.IconPath ?? "graphite:app";
+            var path = slot.Window?.Path ?? slot.Pin?.Target;
+            var image = PreviewFor(icon);
+            if (icon == "graphite:app" && path != null && path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    if (!_appIcons.TryGetValue(path, out var cached))
+                    {
+                        var native = ShellAppIdentity.ExecutableIcon(Environment.ExpandEnvironmentVariables(path));
+                        if (_appIcons.Count >= 64) _appIcons.Clear();
+                        if (native != null) _appIcons[path] = cached = ManagedTraySession.Grayscale(native);
+                    }
+                    image = cached ?? image;
+                }
+                catch (Exception) { }
+            }
+            row.Children.Add(new Image { Source = image, Width = 21, Height = 21 });
+            if (RunningLabels.IsChecked == true)
+                row.Children.Add(new TextBlock { Text = slot.Name, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(7,0,0,0) });
+            RunningStrip.Children.Add(row);
+        }
+        if (slots.Length == 0) RunningStrip.Children.Add(new TextBlock { Text = "No apps to show" });
     }
 
     private void ResetBand(object sender, RoutedEventArgs e)
     {
         bool apps = (string)((Button)sender).Tag == "apps";
-        if (!Confirm(apps ? "Replace the Main Applications draft with five shortcuts?" : "Replace the System Band draft with six controls?")) return;
+        if (!Confirm(apps ? "Replace the pinned apps with five shortcuts?" : "Replace the System Band draft with six controls?")) return;
         if (apps)
         {
             _lists[0] = LauncherPresets.Defaults(_apps);
-            MainTab.IsChecked = true;
+            RunningTab.IsChecked = true;
         }
         else { _lists[2] = [.. ControlPresets.SystemInfo]; SystemTab.IsChecked = true; }
         Status.Text = "Default order restored. Save changes to apply.";

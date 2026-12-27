@@ -38,9 +38,10 @@ internal static class DesktopChecks
                 throw new InvalidDataException("Label edit rebuilt the preview");
             editor.RunningTab.IsChecked = true;
             if (editor.RunningPage.Visibility != Visibility.Visible || editor.GeneralPage.Visibility == Visibility.Visible ||
-                editor.RunningSwitch.IsChecked != false || editor.LauncherPanel.Visibility != Visibility.Collapsed)
+                editor.RunningSwitch.IsChecked != false || editor.LauncherPanel.Visibility != Visibility.Visible)
                 throw new InvalidDataException("Running Applications navigation");
             editor.RunningSwitch.IsChecked = true;
+            editor.RunningLabels.IsChecked = true;
             editor.ExperimentalTab.IsChecked = true;
             if (editor.RunningPage.Visibility == Visibility.Visible || editor.HardwareSwitch.IsChecked != false)
                 throw new InvalidDataException("Experimental preferences");
@@ -49,9 +50,23 @@ internal static class DesktopChecks
             editor.CustomColor.Text = "#123456";
             editor.SaveButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             store.Load(deferDiscovery: true);
-            if (!store.RunningApps || !store.HardwareAcceleration || store.Appearance.CustomColor != "#123456")
+            if (!store.RunningApps || !store.RunningLabels || !store.HardwareAcceleration || store.Appearance.CustomColor != "#123456")
                 throw new InvalidDataException(editor.Status.Text);
             editor.Close();
+            using (var running = new RunningBand(store))
+            {
+                var sample = new RunningWindow(11, 123, "Example", @"C:\GraphiteTest\Example.exe", "");
+                var pin = sample.Shortcut;
+                var merged = RunningBand.Merge([pin], [sample, sample with { Handle = 12 }]);
+                if (merged.Length != 1 || merged[0].Window == null || merged[0].Pin == null ||
+                    running.Create(merged[0], true).MoreCommands.Length != 2 ||
+                    running.Create(merged[0], false).Title.Length != 0)
+                    throw new InvalidDataException("Duplicate app or menu command");
+                running.SetPinned(pin, true);
+                if (!store.Load(deferDiscovery: true).Contains(pin)) throw new InvalidDataException("Pin failed");
+                running.SetPinned(pin, false);
+                if (store.Load(deferDiscovery: true).Contains(pin)) throw new InvalidDataException("Unpin failed");
+            }
             Console.WriteLine("PASS: Software default, GPU opt-in, preview reuse and Running Applications navigation.");
             foreach (var tracking in new[] { false, true })
             {
@@ -59,10 +74,10 @@ internal static class DesktopChecks
                 using var provider = new GraphiteLauncherCommandsProvider(path);
                 var catalog = provider.GetDockBands();
                 var band = catalog.Single(x => x.Command?.Id == "org.graphite.launcher.running");
-                if (catalog.Length != 4 || !ReferenceEquals(band, provider.GetCommandItem("org.graphite.launcher.running")))
+                if (catalog.Length != 3 || !ReferenceEquals(band, provider.GetCommandItem("org.graphite.launcher.running")))
                     throw new InvalidDataException("Running band missing from the Dock catalog");
             }
-            Console.WriteLine("PASS: All four bands resolve by ID with tracking off and on.");
+            Console.WriteLine("PASS: All three bands resolve by ID with tracking off and on.");
             foreach (PanelKind kind in Enum.GetValues<PanelKind>())
             {
                 var panel = new QuickPanelWindow(kind);
@@ -71,6 +86,8 @@ internal static class DesktopChecks
                 panel.Close();
             }
             CheckTray();
+            // Drain pending WPF layout before the background dispatcher exits with the test process.
+            Desktop.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             Console.WriteLine("PASS: Panel settings and tray layout.");
         }
         finally
@@ -619,7 +636,7 @@ internal static class DesktopChecks
             var save = new LauncherWindow(store);
             save.ThemesTab.IsChecked = true;
             if (save.ThemesPage.Visibility != Visibility.Visible || save.ThemePreview.Background == null) throw new InvalidDataException("Themes");
-            save.MainTab.IsChecked = true;
+            save.RunningTab.IsChecked = true;
             var testRule = new SenderRule("Test sender");
             var instant = DateTimeOffset.UtcNow;
             foreach (var duration in new[] { 15, 30, 60 })

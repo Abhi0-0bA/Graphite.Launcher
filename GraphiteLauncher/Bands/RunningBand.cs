@@ -12,77 +12,133 @@ using Microsoft.CommandPalette.Extensions.Toolkit;
 
 namespace GraphiteLauncher.Bands;
 
-// Track individual top-level windows. No enumeration while the band is disabled.
+// Launchers are the persistent, ordered pins. Live applications fill the remaining slots.
 internal sealed class RunningBand : IDisposable
 {
+    internal sealed record Slot(LauncherEntry? Pin, RunningWindow? Window)
+    {
+        internal string Name => Pin?.Name ?? Window!.Name;
+    }
+
+    private readonly ConfigurationStore _store;
     private readonly Timer _timer;
     private readonly object _gate = new();
-    private readonly Dictionary<(nint, uint), ListItem> _items = [];
     private readonly Dictionary<string, IconInfo> _icons = new(StringComparer.OrdinalIgnoreCase);
-    private readonly string _path;
-    private int _busy;
-    private volatile bool _enabled;
-    private readonly Dictionary<uint, (string Path, string AppId)> _processes = [];
+    private LauncherEntry[] _pins = [];
+    private Slot[] _last = [];
+    private bool _enabled, _labels, _disposed;
+    private int _busy, _version;
     internal WrappedDockItem Band { get; } = new([], "org.graphite.launcher.running", "Graphite Launcher: Running Applications")
         { Icon = GraphiteIcons.For("graphite:app") };
 
-    internal RunningBand(string path)
+    internal RunningBand(ConfigurationStore store)
     {
-        _path = path;
+        _store = store;
         _timer = new Timer(_ => Refresh());
     }
 
-    internal void Enable(bool enabled)
+    internal static string Key(LauncherEntry entry)
+    {
+        try
+        {
+            if (entry.Kind == "browser") return LauncherPresets.BrowserPath();
+            if (entry.Kind == "path")
+            {
+                var path = Environment.ExpandEnvironmentVariables(entry.Target);
+                if (path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                    path = WindowFocus.ShortcutExecutable(path) ?? path;
+                return Path.GetFullPath(path);
+            }
+        }
+        catch (Exception) { }
+        return string.IsNullOrEmpty(entry.Target) ? entry.Id : entry.Target;
+    }
+
+    internal static Slot[] Merge(IEnumerable<LauncherEntry> pins, IEnumerable<RunningWindow> windows)
+    {
+        var apps = windows.GroupBy(w => w.AppId.Contains('!') ? w.AppId : w.Path, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First()).ToList();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<Slot>();
+        foreach (var pin in pins)
+        {
+            var key = Key(pin);
+            if (!seen.Add(key)) continue;
+            var live = apps.FirstOrDefault(w => key.Equals(w.Path, StringComparison.OrdinalIgnoreCase) ||
+                key.Equals(w.AppId, StringComparison.OrdinalIgnoreCase));
+            if (live != null)
+            {
+                apps.Remove(live);
+                if (!live.AppId.Contains('!')) seen.Add(live.Path);
+                if (live.AppId.Length != 0) seen.Add(live.AppId);
+            }
+            result.Add(new(pin, live));
+        }
+        foreach (var w in apps.OrderBy(x => x.Pid)) result.Add(new(null, w));
+        return [.. result];
+    }
+
+    internal void Configure(IEnumerable<LauncherEntry> entries, bool enabled, bool labels)
     {
         lock (_gate)
         {
-            if (_enabled == enabled) return;
+            _version++;
+            _pins = entries.ToArray();
             _enabled = enabled;
-            _timer.Change(enabled ? 0 : Timeout.Infinite, enabled ? 1500 : Timeout.Infinite);
-            if (!enabled) { _items.Clear(); _icons.Clear(); Band.Items = []; }
+            _labels = labels;
+            _timer.Change(0, enabled ? 1500 : Timeout.Infinite);
         }
     }
 
     private void Refresh()
     {
-        if (!_enabled || Interlocked.Exchange(ref _busy, 1) != 0) return;
+        if (Interlocked.Exchange(ref _busy, 1) != 0) return;
+        int version = -1;
         try
         {
-            // One lookup per process per scan, including multi-window browsers.
-            _processes.Clear();
-            var windows = WindowFocus.Windows(_processes);
+            LauncherEntry[] pins;
+            bool enabled, labels;
             lock (_gate)
             {
-                if (!_enabled) return;
-                var live = windows.Select(w => (w.Handle, w.Pid)).ToHashSet();
-                bool changed = false;
-                foreach (var key in _items.Keys.Where(k => !live.Contains(k)).ToArray()) changed |= _items.Remove(key);
-                foreach (var w in windows)
-                {
-                    if (_items.TryGetValue((w.Handle, w.Pid), out var existing))
-                    {
-                        if (existing.Subtitle != w.Caption) existing.Subtitle = w.Caption;
-                        continue;
-                    }
-                    _items.Add((w.Handle, w.Pid), Create(w));
-                    changed = true;
-                }
-                if (changed) Band.Items = [.. _items.Values];
+                if (_disposed) return;
+                version = _version;
+                pins = _pins;
+                enabled = _enabled;
+                labels = _labels;
+            }
+            var slots = Merge(pins, enabled ? WindowFocus.Windows() : []);
+            if (version == _published && slots.SequenceEqual(_last)) return;
+            var items = slots.Select(slot => Create(slot, labels)).ToArray();
+            lock (_gate)
+            {
+                if (_disposed || version != _version) return;
+                Band.Items = items;
+                _last = slots;
+                _published = version;
             }
         }
         catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); }
-        finally { _processes.Clear(); Volatile.Write(ref _busy, 0); }
+        finally
+        {
+            lock (_gate)
+            {
+                Volatile.Write(ref _busy, 0);
+                if (!_disposed && version != _version) _timer.Change(0, _enabled ? 1500 : Timeout.Infinite);
+            }
+        }
     }
 
-    private DockListItem Create(RunningWindow w)
+    private int _published = -1;
+
+    private IconInfo IconFor(string path)
     {
-        if (!_icons.TryGetValue(w.Path, out var icon))
+        if (!_icons.TryGetValue(path, out var icon))
         {
             if (_icons.Count >= 64) _icons.Clear();
             icon = GraphiteIcons.For("graphite:app");
             try
             {
-                using var native = System.Drawing.Icon.ExtractAssociatedIcon(w.Path);
+                using var native = System.Drawing.Icon.ExtractAssociatedIcon(path);
                 if (native != null)
                 {
                     var image = System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(native.Handle,
@@ -92,26 +148,50 @@ internal sealed class RunningBand : IDisposable
                 }
             }
             catch (Exception) { }
-            _icons[w.Path] = icon;
+            _icons[path] = icon;
         }
-        string id = $"running.{w.Pid}.{w.Handle:X}";
-        var focus = new BandCommand(id, "Bring to front", "app", () => WindowFocus.Act(w, false)) { Icon = icon };
-        var pin = new BandCommand(id + ".pin", "Pin to Main Applications", "app", () => Pin(w));
-        var close = new BandCommand(id + ".close", "Close window", "app", () => WindowFocus.Act(w, true));
-        return new DockListItem(focus) { Title = "", Subtitle = w.Caption, Icon = icon,
-            MoreCommands = [new CommandContextItem(focus), new CommandContextItem(pin), new CommandContextItem(close)] };
+        return icon;
     }
 
-    private void Pin(RunningWindow window)
+    internal DockListItem Create(Slot slot, bool labels)
     {
-        var before = File.ReadAllText(_path);
-        var config = JsonSerializer.Deserialize(before, LauncherJsonContext.Default.LauncherConfiguration)!;
-        var entry = window.Shortcut;
-        if (config.Launchers.Any(x => x.Target.Equals(entry.Target, StringComparison.OrdinalIgnoreCase))) return;
-        config.Launchers.Add(entry);
-        new ConfigurationStore(_path).Save(config, before);
-        Editor.Desktop.Dispatcher.InvokeAsync(() => Editor.LauncherWindow.Pinned(before, entry));
+        var w = slot.Window;
+        var pin = slot.Pin;
+        var entry = pin ?? w!.Shortcut;
+        var path = w?.Path ?? (entry.Kind == "path" ? Environment.ExpandEnvironmentVariables(entry.Target) : "");
+        var icon = entry.IconPath == "graphite:app" && path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+            ? IconFor(path) : GraphiteIcons.For(entry.IconPath);
+        var id = pin != null ? "app." + pin.Id : $"running.{w!.Pid}.{w.Handle:X}";
+        var action = new BandCommand(id + (pin == null ? ".pin" : ".unpin"), pin == null ? "Pin" : "Unpin", "app",
+            () => SetPinned(entry, pin == null));
+        var item = new DockListItem(w == null ? new LaunchApplicationCommand(entry, _store) :
+            new BandCommand(id, "Bring to front", "app", () => WindowFocus.Act(w, false)) { Icon = icon })
+            { Title = labels ? slot.Name : "", Subtitle = w?.Caption ?? slot.Name, Icon = icon };
+        // The host already provides the primary command as the first menu action.
+        item.MoreCommands = w == null ? [new CommandContextItem(action)] :
+            [new CommandContextItem(action), new CommandContextItem(new BandCommand(id + ".close", "Close window", "app", () => WindowFocus.Act(w, true)))];
+        return item;
     }
 
-    public void Dispose() { Enable(false); _timer.Dispose(); }
+    internal void SetPinned(LauncherEntry entry, bool add)
+    {
+        lock (_gate)
+        {
+            var before = File.ReadAllText(_store.FilePath);
+            var config = JsonSerializer.Deserialize(before, LauncherJsonContext.Default.LauncherConfiguration)!;
+            var key = Key(entry);
+            bool Same(LauncherEntry other) => Key(other).Equals(key, StringComparison.OrdinalIgnoreCase);
+            if (add == config.Launchers.Exists(Same)) return;
+            if (add) config.Launchers.Add(entry);
+            else config.Launchers.RemoveAll(Same);
+            new ConfigurationStore(_store.FilePath).Save(config, before);
+            Configure(config.Launchers, config.RunningApps, config.RunningLabels);
+            Editor.Desktop.Dispatcher.InvokeAsync(() => Editor.LauncherWindow.PinsChanged(before, config, entry, add));
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (_gate) { _disposed = true; _timer.Dispose(); Band.Items = []; }
+    }
 }

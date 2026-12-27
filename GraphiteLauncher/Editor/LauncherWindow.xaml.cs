@@ -73,14 +73,12 @@ internal sealed partial class LauncherWindow : Window
         editor.Rebuild(editor.Rows.SelectedIndex);
     }
 
-    internal static void Pinned(string before, LauncherEntry entry)
+    internal static void PinsChanged(string before, LauncherConfiguration config, LauncherEntry entry, bool add)
     {
         if (_active is not { } editor || editor._snapshot != before || editor._pendingPreset != null) return;
-        var previous = System.Text.Json.JsonSerializer.Deserialize(before, LauncherJsonContext.Default.LauncherConfiguration)!;
-        previous.Launchers.Add(entry);
-        var next = System.Text.Json.JsonSerializer.Serialize(previous, LauncherJsonContext.Default.LauncherConfiguration);
-        editor._lists[0].Add(entry);
-        editor._snapshot = next;
+        if (add) editor._lists[0].Add(entry);
+        else editor._lists[0].RemoveAll(x => RunningBand.Key(x).Equals(RunningBand.Key(entry), StringComparison.OrdinalIgnoreCase));
+        editor._snapshot = System.Text.Json.JsonSerializer.Serialize(config, LauncherJsonContext.Default.LauncherConfiguration);
         if (editor._tab == 0) editor.Rebuild(editor.Rows.SelectedIndex);
     }
 
@@ -136,6 +134,7 @@ internal sealed partial class LauncherWindow : Window
         CloseToTraySwitch.IsChecked = _closeToTray = store.CloseToTray;
         LoadAutomation(store.Hotkeys);
         RunningSwitch.IsChecked = store.RunningApps;
+            RunningLabels.IsChecked = store.RunningLabels;
         HardwareSwitch.IsChecked = store.HardwareAcceleration;
         CustomColor.TextChanged += (_, _) => { if (AppearanceTone.SelectedValue as string == "Custom") PreviewTheme(); };
         LoadAppearance(store.Appearance);
@@ -155,7 +154,7 @@ internal sealed partial class LauncherWindow : Window
             else if (RunningTab.IsChecked == true) RefreshRunning(this, new RoutedEventArgs());
         };
         Catalog.ItemsSource = new[] { new RegisteredApp("Finding installed apps…", "") };
-        MainTab.IsChecked = true;
+        RunningTab.IsChecked = true;
         Status.Text = "Finding installed apps…";
         Loaded += LoadCatalog;
         LoadNote();
@@ -217,7 +216,7 @@ internal sealed partial class LauncherWindow : Window
 
     private void SwitchTab(object sender, RoutedEventArgs e)
     {
-        bool settings = sender != MainTab && sender != SystemTab && sender != MediaTab;
+        bool settings = sender != RunningTab && sender != SystemTab && sender != MediaTab;
         PageTitle.Text = ((RadioButton)sender).Content.ToString();
         HotkeyPage.Visibility = sender == HotkeyTab ? Visibility.Visible : Visibility.Collapsed;
         if (sender == HotkeyTab) RefreshAutomation();
@@ -240,6 +239,9 @@ internal sealed partial class LauncherWindow : Window
             return;
         }
         _tab = sender == MediaTab ? 1 : sender == SystemTab ? 2 : 0;
+        OrderLabel.Text = _tab == 0 ? "Pinned apps" : "Dock order";
+        RemoveButton.Content = _tab == 0 ? "Unpin" : "Remove";
+        ShowText.Visibility = _tab == 0 ? Visibility.Collapsed : Visibility.Visible;
         Rebuild(0);
     }
 
@@ -333,6 +335,7 @@ internal sealed partial class LauncherWindow : Window
         }
         if (ControlPresets.Preview(previous) != ControlPresets.Preview(entry))
             ((Image)row.Children[0]).Source = strip.Source = PreviewFor(ControlPresets.Preview(entry));
+        if (_tab == 0) DrawRunningPreview();
         if (display) Display();
     }
 
@@ -461,7 +464,7 @@ internal sealed partial class LauncherWindow : Window
             Surface: AppearanceTone.SelectedValue as string ?? "Graphite", CompactBatteries: CompactBatterySwitch.IsChecked == true,
             BannerSeconds: (int)BannerTimeSlider.Value, CustomColor: CustomColor.Text.Trim()), new(_rules, StringComparer.OrdinalIgnoreCase), true,
             CloseToTraySwitch.IsChecked == true, ReadHotkeys(), RunningSwitch.IsChecked == true,
-            HardwareSwitch.IsChecked == true);
+            HardwareSwitch.IsChecked == true, RunningLabels.IsChecked == true);
 
     private void BannerChanged(object sender, RoutedEventArgs e) { _bannerChanged = true; Status.Text = "Unsaved changes"; }
     private void RefreshQuietMode()
@@ -521,6 +524,7 @@ internal sealed partial class LauncherWindow : Window
             CloseToTraySwitch.IsChecked = config.CloseToTray;
             LoadAutomation(config.Hotkeys ?? new());
             RunningSwitch.IsChecked = config.RunningApps;
+            RunningLabels.IsChecked = config.RunningLabels;
             HardwareSwitch.IsChecked = config.HardwareAcceleration;
             LoadAppearance(config.Appearance ?? new());
             BannerSwitch.IsChecked = profile.NotificationBanners;
@@ -554,7 +558,7 @@ internal sealed partial class LauncherWindow : Window
                     : PreviewFor(ControlPresets.Preview(entry)) == null ? "Choose a readable icon." : null;
                 if (problem != null)
                 {
-                    (tab == 0 ? MainTab : tab == 1 ? MediaTab : SystemTab).IsChecked = true;
+                    (tab == 0 ? RunningTab : tab == 1 ? MediaTab : SystemTab).IsChecked = true;
                     Rows.SelectedIndex = i;
                     Status.Text = problem;
                     return;

@@ -24,7 +24,6 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
     private readonly SystemBand _system = new();
     private readonly ConfigurationStore _store;
     private readonly GraphiteLauncherPage _page;
-    private readonly WrappedDockItem _band;
     private readonly ICommandItem[] _commands;
     private ListItem[] _launchers = [];
 
@@ -33,12 +32,11 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
     internal GraphiteLauncherCommandsProvider(string profilePath)
     {
         _store = new ConfigurationStore(profilePath);
-        _running = new RunningBand(_store.FilePath);
+        _running = new RunningBand(_store);
         DisplayName = "Graphite Launcher";
         Id = "org.graphite.launcher";
         Icon = IconHelpers.FromRelativePath("Assets/Graphite/Graphite.ico");
         _page = new GraphiteLauncherPage();
-        _band = new WrappedDockItem([], Id + ".dock", "Graphite Launcher: Main Applications") { Icon = Icon };
         var configure = new AnonymousCommand(() =>
         {
             _ = Desktop.Dispatcher.InvokeAsync(() => LauncherWindow.Open(_store.FilePath, modal: false));
@@ -117,8 +115,7 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
             _launchers = _store.MainWithEditor(entries).Select(entry => BandLayout.App(entry, _store, "app")).ToArray();
             _media.Configure(_store);
             _system.Configure(_store);
-            _band.Items = _launchers;
-            _running.Enable(_store.RunningApps);
+            _running.Configure(entries, _store.RunningApps, _store.RunningLabels);
             _ = Desktop.Dispatcher.InvokeAsync(() =>
             {
                 if (_disposed) return;
@@ -144,7 +141,7 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
     public override ICommandItem[] TopLevelCommands() => _commands;
     // The host snapshots the band catalog at discovery. Keep it stable when tracking changes.
     public override ICommandItem[] GetDockBands() => _disposed ? [] :
-        [_band, _media.Band, _system.Band, _running.Band];
+        [_running.Band, _media.Band, _system.Band];
     public override void Dispose()
     {
         lock (_reloadLock)
@@ -165,7 +162,6 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
         _media.Dispose();
         _system.Dispose();
         // Notify existing Dock views before releasing the COM server.
-        _band.Items = [];
         _media.Band.Items = [];
         _system.Band.Items = [];
         base.Dispose();
