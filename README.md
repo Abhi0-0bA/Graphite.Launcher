@@ -8,7 +8,7 @@ Windows Start, tray activation and PowerToys share one Graphite process per inte
 
 Choose **Quit Graphite Launcher** from its tray icon to clear the live bands, stop the Graphite banner listener and managed shortcuts, and restore the taskbars Graphite hid. The saved pins and settings remain. A same-sign-in PowerToys relaunch is suppressed until you open Graphite from Start again. If PowerToys cached a disconnected provider, reload Command Palette. Graphite never changes the native Windows banner settings.
 
-A repeated entire band can be a second pin in PowerToys' saved layout. Exit PowerToys and choose **Settings > General > Repair duplicate Dock pins**. You can also run `GraphiteLauncher.exe --repair-dock` directly from a local build. Confirm the repair, then restart PowerToys. The tool compares exact Graphite pins within each section, keeps the first copy, and saves a dated backup next to Command Palette's settings.json before replacing the file. Different options, sections and other extensions are preserved. If the installed PowerToys version uses a different layout or denies access, remove extra pins using Command Palette settings.
+A repeated entire band can be a second pin in PowerToys' saved layout. Exit PowerToys and choose **Settings > General > Repair duplicate Dock pins**. With a local Release build, double-click `scripts/Repair-Dock.cmd` or run `GraphiteLauncher.exe --repair-dock` without installing the package. Confirm the repair, then restart PowerToys. The tool compares exact Graphite pins within each section, keeps the first copy, and saves a dated backup next to Command Palette's settings.json before replacing the file. Different options, sections and other extensions are preserved. If the installed PowerToys version uses a different layout or denies access, remove extra pins using Command Palette settings.
 
 ## Customize the Dock
 
@@ -140,7 +140,11 @@ The Store build uses the opt-in `GraphiteStoreBuild` property and `Package.Store
 .\scripts\Build-Store.ps1 -Architecture ARM64
 ```
 
-Upload the verified MSIX from `GraphiteLauncher/AppPackages/PartnerCenter/`. The helper checks the embedded name, publisher, publisher display name, version, architecture and signature. Development installers have a separate publisher. Explain runFullTrust in Partner Center for the desktop extension and its native Windows integration. Microsoft handles Store signing after certification. Keep both manifest versions and extension registrations in sync before future releases. Store and development packages have different identities; back up configuration through profile presets before switching, and avoid running both providers side by side.
+Upload the verified MSIX from `GraphiteLauncher/AppPackages/PartnerCenter/`. The helper checks the embedded name, publisher, publisher display name, version, architecture and signature. Development installers have a separate publisher. Microsoft handles Store signing after certification. Keep both manifest versions and extension registrations in sync before future releases. Store and development packages have different identities; back up configuration through profile presets before switching, and avoid running both providers side by side.
+
+#### Suggested runFullTrust explanation
+
+Graphite Launcher is a desktop extension for the PowerToys Command Palette Dock. Its packaged C# process registers the extension’s COM server, hosts the settings window and tray icon, and uses Windows desktop APIs to launch or focus apps, control audio and media, and manage taskbar visibility. Users can opt in to running an AutoHotkey v2 shortcut preset. These functions require desktop access outside AppContainer. Graphite runs in the signed-in user's session and requests Windows notification access separately.
 
 ## Configuration
 
