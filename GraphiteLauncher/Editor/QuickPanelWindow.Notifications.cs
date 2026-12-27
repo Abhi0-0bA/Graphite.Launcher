@@ -22,7 +22,7 @@ internal sealed partial class QuickPanelWindow
     {
         var expanded = _expandedKey == row.Key;
         var layout = new StackPanel();
-        var card = new Border { Background = expanded ? _cardHighlight : _cardInk,
+        var card = new Border { Background = _cardInk,
             Margin = new Thickness(1, 3, 1, 4), CornerRadius = new CornerRadius(15),
             Padding = new Thickness(14, 11, 10, 13), Child = layout };
         var header = new DockPanel();
@@ -48,7 +48,7 @@ internal sealed partial class QuickPanelWindow
             FontWeight = FontWeights.Medium, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
         var toggle = new Button { Content = info, HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Padding = new Thickness(0), Cursor = Cursors.Hand };
-        AutomationProperties.SetName(toggle, (expanded ? "Collapse " : "Read ") + row.Title);
+        AutomationProperties.SetName(toggle, "Open " + row.Section);
         header.Children.Add(toggle);
         layout.Children.Add(header);
         void Expand()
@@ -61,11 +61,17 @@ internal sealed partial class QuickPanelWindow
             if (next.Child is StackPanel stack) stack.Children.OfType<RichTextBox>().FirstOrDefault()?.Focus();
         }
         card.Tag = row.Key;
-        toggle.Click += (_, _) => Expand();
+        toggle.ToolTip = "Open " + row.Section;
+        toggle.Click += (_, _) =>
+        {
+            if (row.Sender is not { } sender) return;
+            Close();
+            _ = ForwardedApps.Open(sender, row.Title);
+        };
 
         if (expanded)
         {
-            var doc = new FlowDocument { PagePadding = new Thickness(0), FontFamily = FontFamily,
+            var doc = new FlowDocument { PagePadding = new Thickness(0), FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI Emoji, Segoe UI"),
                 FontSize = 14, Foreground = Brushes.Gainsboro, LineHeight = 21 };
             var heading = new Paragraph { FontWeight = FontWeights.SemiBold, FontSize = 15,
                 Foreground = Brushes.White, Margin = new Thickness(0, 0, 0, 4) };
@@ -83,26 +89,26 @@ internal sealed partial class QuickPanelWindow
                 Margin = new Thickness(0, 8, 4, 0), SelectionBrush = Brushes.SlateGray };
             AutomationProperties.SetName(box, "Notification message");
             layout.Children.Add(box);
+            var collapse = new Button { Content = "Collapse", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0,4,0,0) };
+            collapse.Click += (_, _) => Expand();
+            layout.Children.Add(collapse);
         }
         else
         {
-            card.Cursor = Cursors.Hand;
-            card.MouseEnter += (_, _) => card.Background = _cardHighlight;
-            card.MouseLeave += (_, _) => card.Background = _cardInk;
-            card.MouseLeftButtonUp += (_, e) =>
-            {
-                if (e.OriginalSource is Hyperlink or Run { Parent: Hyperlink }) return;
-                e.Handled = true;
-                Expand();
-            };
+            var preview = new StackPanel();
+            var bodyButton = new Button { Content = preview, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Cursor = Cursors.IBeam, Padding = new Thickness(6, 3, 6, 5), Margin = new Thickness(0, 4, 0, 0) };
+            AutomationProperties.SetName(bodyButton, "Select text from " + row.Title);
+            bodyButton.Click += (_, _) => Expand();
+            layout.Children.Add(bodyButton);
             void Preview(string value, bool heading)
             {
                 var line = new TextBlock { TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis,
                     Margin = new Thickness(0, heading ? 7 : 3, 5, 0), LineHeight = 20, MaxHeight = heading ? 40 : 60,
                     Foreground = heading ? Brushes.White : Brushes.Gainsboro, FontSize = heading ? 15 : 13.5,
                     FontWeight = heading ? FontWeights.SemiBold : FontWeights.Normal };
-                NotificationText.Populate(line.Inlines, value);
-                layout.Children.Add(line);
+                NotificationArt.Preview(line, value);
+                preview.Children.Add(line);
             }
             if (row.Title != row.Section || row.Detail.Length == 0) Preview(row.Title, true);
             if (row.Detail.Length > 0) Preview(row.Detail, false);

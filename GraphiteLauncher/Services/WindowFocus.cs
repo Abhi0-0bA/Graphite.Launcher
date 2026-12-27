@@ -84,7 +84,9 @@ internal static unsafe partial class WindowFocus
                 // Prefer a title match within the same source app over the first window.
                 return 1;
             }
-            if (!Matches(pid, search.Entry!)) return 1;
+            var entry = search.Entry!;
+            if (!Matches(pid, entry) && (entry.Kind != "appId" ||
+                !string.Equals(ShellAppIdentity.WindowId(window), entry.Target, StringComparison.OrdinalIgnoreCase))) return 1;
             search.Window = window;
             return 0;
         }

@@ -20,7 +20,7 @@ namespace GraphiteLauncher.Services;
 internal enum PanelKind { Audio, Wifi, Bluetooth, Notifications, Mixer, Clock, ClockPicker, Battery }
 internal sealed record PanelVolume(int Percent, bool Muted, Action<int> Set, Action Toggle);
 internal sealed record PanelRow(string Section, string Title, string Detail, string Glyph, Func<Task<string?>>? Action = null, string Key = "",
-    PanelVolume? Volume = null, bool Default = false, PanelKind? Navigate = null, string? ActionLabel = null, BatterySnapshot? Battery = null, System.Windows.Media.ImageSource? Artwork = null, DateTimeOffset? Received = null);
+    PanelVolume? Volume = null, bool Default = false, PanelKind? Navigate = null, string? ActionLabel = null, BatterySnapshot? Battery = null, System.Windows.Media.ImageSource? Artwork = null, DateTimeOffset? Received = null, Models.RegisteredApp? Sender = null);
 
 internal sealed class QuickPanelData(PanelKind kind, MediaBand? media = null, Func<string, string?>? requestPassword = null)
 {
@@ -320,7 +320,7 @@ internal sealed class QuickPanelData(PanelKind kind, MediaBand? media = null, Fu
             var artwork = await NotificationArtwork.Resolve(notification, sender, title);
             rows.Add(new(app, title, string.Join("\n", text.Skip(1)), "bell",
                 () => { listener.RemoveNotification(id); return Task.FromResult<string?>(null); },
-                $"{id}-{notification.CreationTime.UtcTicks}", Artwork: artwork, Received: notification.CreationTime));
+                $"{id}-{notification.CreationTime.UtcTicks}", Artwork: artwork, Received: notification.CreationTime, Sender: sender));
         }
         if (rows.Count == 0) rows.Add(new("Notifications", "You're all caught up", "", "bell"));
         rows.Add(new("Settings", NotificationBanners.Enabled ? "Graphite banners: On" : "Graphite banners: Off",

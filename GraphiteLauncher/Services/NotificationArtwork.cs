@@ -15,48 +15,23 @@ internal static class NotificationArtwork
 {
     private static readonly Dictionary<string, ImageSource> Cache = new(StringComparer.OrdinalIgnoreCase);
 
-    internal static bool IsForwardedWhatsApp(RegisteredApp sender, string title)
-    {
-        if (!sender.AppID.StartsWith("Microsoft.YourPhone_", StringComparison.OrdinalIgnoreCase)) return false;
-        string label = title.Trim().Replace("\u200e", "").Replace("\u200f", "").Trim();
-        return label.Equals("WhatsApp", StringComparison.OrdinalIgnoreCase)
-            || label.StartsWith("WhatsApp:", StringComparison.OrdinalIgnoreCase)
-            || label.StartsWith("WhatsApp (", StringComparison.OrdinalIgnoreCase)
-            || label.StartsWith("WhatsApp \u00b7 ", StringComparison.OrdinalIgnoreCase);
-    }
-
-    // A local phone-in-chat mark for PCs without WhatsApp Desktop.
-    private static DrawingImage PhoneChatMark()
-    {
-        var group = new DrawingGroup();
-        using (var dc = group.Open())
-        {
-            dc.DrawGeometry(new SolidColorBrush(Color.FromRgb(32, 185, 91)), null,
-                Geometry.Parse("M3,18 A11,11 0 1 1 7,22 L1,24 Z"));
-            dc.DrawGeometry(Brushes.White, null, Geometry.Parse(
-                "M6,6 Q7,5 9,6 L10.5,9 L9,11 Q10,14 14,15.5 L16,14 L19,15.5 Q19,19 16,19 Q9,18 5.5,10 Q5,8 6,6 Z"));
-        }
-        var image = new DrawingImage(group);
-        image.Freeze();
-        return image;
-    }
+    internal static bool IsForwardedWhatsApp(RegisteredApp sender, string title) =>
+        ForwardedApps.Match(sender, title)?.Icon == "whatsapp";
 
     internal static async Task<ImageSource?> Resolve(UserNotification toast, RegisteredApp sender, string title)
     {
-        // Phone Link labels forwarded WhatsApp messages with the app name. Keep
-        // the real sender visible and its delivery rules intact, but use the
-        // installed WhatsApp mark when available.
-        if (IsForwardedWhatsApp(sender, title))
+        if (ForwardedApps.Match(sender, title) is { } app)
         {
-            const string whatsapp = "5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App";
-            if (Cache.TryGetValue(whatsapp, out var forwarded)) return forwarded;
+            var key = "relay:" + app.Name;
+            if (Cache.TryGetValue(key, out var forwarded)) return forwarded;
             try
             {
-                var installed = ShellAppIdentity.RegisteredIcon(whatsapp);
-                if (installed is not null) return Remember(whatsapp, installed);
+                if (await ForwardedApps.Installed(app) is { } local &&
+                    ShellAppIdentity.RegisteredIcon(local.AppID) is { } installed)
+                    return Remember(key, installed);
             }
             catch (Exception) { }
-            return Remember(whatsapp, PhoneChatMark());
+            return Remember(key, Artwork.NotificationArt.Badge(app));
         }
 
         if (Cache.TryGetValue(sender.AppID, out var cached)) return cached;

@@ -64,12 +64,11 @@ internal sealed partial class NotificationBannerWindow : Window
                 Foreground = heading ? Brushes.White : Brushes.Gainsboro, TextWrapping = TextWrapping.Wrap,
                 TextTrimming = TextTrimming.CharacterEllipsis, LineHeight = heading ? 21 : 18,
                 MaxHeight = heading ? 42 : 72, Margin = new Thickness(0, 3, 0, 0) };
-            NotificationText.Populate(line.Inlines, value);
+            NotificationArt.Preview(line, value);
             text.Children.Add(line);
         }
         if (title != app || body.Length == 0) AddLine(title, true);
         if (!string.IsNullOrWhiteSpace(body)) AddLine(body, false);
-        if (NotificationText.Code(title + "\n" + body) is string code) text.Children.Add(NotificationText.CopyButton(code));
         Grid.SetColumn(text, 1); grid.Children.Add(text);
         var close = new TextBlock { Text = "\u00d7", FontSize = 18, Foreground = Brushes.LightGray, TextAlignment = TextAlignment.Center,
             Background = Brushes.Transparent, VerticalAlignment = VerticalAlignment.Top, ToolTip = "Close banner" };
@@ -77,16 +76,16 @@ internal sealed partial class NotificationBannerWindow : Window
         Grid.SetColumn(close, 2); grid.Children.Add(close);
         border.MouseLeftButtonUp += (_, e) =>
         {
-            if (e.OriginalSource is Hyperlink or Run { Parent: Hyperlink }) return;
+            e.Handled = true;
             Dismiss();
-            QuickPanelWindow.Open(Services.PanelKind.Notifications, fromBanner: true);
+            if (Tag is Models.RegisteredApp sender) _ = Services.ForwardedApps.Open(sender, title);
         };
         border.Child = grid; Content = border;
         border.Measure(new Size(Width, double.PositiveInfinity));
         Height = Math.Ceiling(border.DesiredSize.Height);
         SourceInitialized += (_, _) =>
         {
-            // MA_NOACTIVATE lets Copy code work without taking focus from the login prompt.
+            // A banner never steals focus merely by appearing.
             ((HwndSource)PresentationSource.FromVisual(this)).AddHook(PreventActivation);
         };
         PopupMotion.Enter(this, banner: true);

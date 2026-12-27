@@ -313,6 +313,15 @@ internal static class DesktopChecks
             NotificationText.Code("Login code at https://example.org/12345") != null ||
             NotificationText.Links("file:///temp javascript:alert(1) https://example.org/a?x=1.").Single().Text != "https://example.org/a?x=1")
             throw new InvalidDataException("Notification links or code extraction");
+        var relay = new RegisteredApp("KDE Connect", "org.kde.kdeconnect");
+        if (ForwardedApps.Match(relay, "Gmail: subject")?.Name != "Gmail" ||
+            ForwardedApps.Match(relay, "KFC")?.Icon != "kfc" ||
+            ForwardedApps.Match(relay, "Facebook Messenger")?.Icon != "messenger" ||
+            ForwardedApps.Match(relay, "Other: Gmail") is not null ||
+            ForwardedApps.Match(new("Mail", "mail!app"), "KFC") is not null ||
+            NotificationArt.Emoji("😋") is null || NotificationArt.Emoji("👍🏽") is null ||
+            NotificationArt.Emoji("👨‍👩‍👧‍👦") is null)
+            throw new InvalidDataException($"Relay {ForwardedApps.Match(relay, "Gmail: subject")?.Name}, emoji {NotificationArt.Emoji("😋") is not null} {NotificationArt.Emoji("👍🏽") is not null} {NotificationArt.Emoji("👨‍👩‍👧‍👦") is not null}");
         var panel = new QuickPanelWindow(PanelKind.Notifications);
         var rows = Enumerable.Range(0, 8).Select(i => new PanelRow(i == 0 ? "Messages" : "Calendar",
             i == 0 ? "Sign in to your account" : "Upcoming meeting",
@@ -329,10 +338,13 @@ internal static class DesktopChecks
             throw new InvalidDataException("Cards must be flat with a separate scroll track");
         var card = (StackPanel)((Border)panel.Rows.Children[0]).Child;
         var header = (DockPanel)card.Children[0];
-        ((Button)header.Children[1]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (((Button)header.Children[1]).Content is not DockPanel ||
+            card.Children[1] is not Button { Content: StackPanel } message)
+            throw new InvalidDataException("Separate notification header and message buttons");
+        message.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         card = (StackPanel)((Border)panel.Rows.Children[0]).Child;
         var text = card.Children.OfType<RichTextBox>().Single();
-        if (!text.IsReadOnly || !text.IsDocumentEnabled || card.Children.OfType<Button>().Single().Content as string != "Copy code")
+        if (!text.IsReadOnly || !text.IsDocumentEnabled || !card.Children.OfType<Button>().Any(b => b.Content as string == "Copy code"))
             throw new InvalidDataException("Read-only notification text and code action");
         text.SelectAll();
         if (!text.Selection.Text.Contains("014356", StringComparison.Ordinal)) throw new InvalidDataException("Message selection");
@@ -459,6 +471,10 @@ internal static class DesktopChecks
             var entries = LauncherPresets.Names.Where(p => p is "Command Palette" or "Windows Terminal" or "Spotify" or "ChatGPT" or "Files")
                 .Select(p => LauncherPresets.Create(p, [])).Select(e => e.Kind == "appId" ? e with { Target = "test!App" } : e).ToList();
             store.Save(new LauncherConfiguration(2, entries));
+            if (!BannerPreference.Read(path)) throw new InvalidDataException("New banners should be on");
+            BannerPreference.Write(path, false);
+            if (BannerPreference.Read(path)) throw new InvalidDataException("Disabled banners should stay off");
+            BannerPreference.Write(path, true);
             var editor = new LauncherWindow(store);
             if (editor.Rows.Items.Count != 6 || editor.Preview.Source is null) throw new InvalidDataException("Editor state");
             editor.Rows.SelectedIndex = 2;

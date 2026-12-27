@@ -87,7 +87,7 @@ internal sealed partial class LauncherWindow : Window
         LiveTraySwitch.IsChecked = store.LiveTrayEnabled;
         HideTaskbarSwitch.IsChecked = store.HideTaskbar;
         LoadAppearance(store.Appearance);
-        BannerSwitch.IsChecked = File.Exists(Path.Combine(Path.GetDirectoryName(store.FilePath)!, "notification-banners.enabled"));
+        BannerSwitch.IsChecked = BannerPreference.Read(store.FilePath);
         RefreshQuietMode();
         _quietRefresh.Tick += (_, _) =>
         {
@@ -475,8 +475,7 @@ internal sealed partial class LauncherWindow : Window
             }
             else if (_bannerChanged)
             {
-                var path = Path.Combine(Path.GetDirectoryName(_store.FilePath)!, "notification-banners.enabled");
-                if (BannerSwitch.IsChecked == true) File.WriteAllText(path, "enabled"); else File.Delete(path);
+                BannerPreference.Write(_store.FilePath, BannerSwitch.IsChecked == true);
             }
             _bannerChanged = false;
             Status.Text = "Changes applied.";

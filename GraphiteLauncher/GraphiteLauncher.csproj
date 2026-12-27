@@ -2,6 +2,13 @@
   <PropertyGroup>
     <ApplicationIcon>Assets\Graphite\Graphite.ico</ApplicationIcon>
     <UseWPF>true</UseWPF>
+    <!-- Only NotifyIcon uses WinForms. WPF owns DPI awareness via app.manifest. -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <Authors>Abhiraj Singh</Authors>
+    <Company>Abhiraj Singh</Company>
+    <Copyright>Copyright © 2026 Abhiraj Singh</Copyright>
+    <Version>0.9.0</Version>
     <OutputType>WinExe</OutputType>
     <RootNamespace>GraphiteLauncher</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -18,7 +25,15 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
+  <Target Name="PrepareNotificationArt" BeforeTargets="PrepareForBuild"
+          Inputs="..\scripts\Prepare-Art.ps1;Services\ForwardedApps.cs;..\NOTICE.md;..\licenses\Apache-2.0.txt"
+          Outputs="obj\art\NotificationArt.zip">
+    <Exec Command="powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\scripts\Prepare-Art.ps1&quot;" />
+  </Target>
   <ItemGroup>
+    <Content Include="obj\art\NotificationArt.zip" Link="Assets\NotificationArt.zip" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\scripts\CommandPalette.ahk" Link="Assets\CommandPalette.ahk" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\NOTICE.md" Link="NOTICE.md" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="..\tests\DesktopChecks.cs" Link="DesktopChecks.cs" Condition="'$(Configuration)'=='Debug'" />
     <Content Include="Assets\Graphite\**\*" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\SplashScreen.scale-200.png" />

@@ -13,7 +13,7 @@ internal static class ProfilePresets
     internal static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Graphite Launcher", "Saved Presets");
     private static string Sidecar(string configPath, string name) => Path.Combine(Path.GetDirectoryName(configPath)!, name);
     internal static ProfilePreset Capture(LauncherConfiguration config, string configPath) => new(1, config,
-        WorldClocks.Read(Sidecar(configPath, "world-clocks.json")), File.Exists(Sidecar(configPath, "notification-banners.enabled")), NotificationQuietMode.Read(configPath).Enabled);
+        WorldClocks.Read(Sidecar(configPath, "world-clocks.json")), BannerPreference.Read(configPath), NotificationQuietMode.Read(configPath).Enabled);
 
     internal static void Validate(ProfilePreset profile)
     {
@@ -48,9 +48,7 @@ internal static class ProfilePresets
     {
         Validate(profile);
         WorldClocks.Replace(profile.Clocks, Sidecar(configPath, "world-clocks.json"));
-        var banners = Sidecar(configPath, "notification-banners.enabled");
-        if (profile.NotificationBanners) File.WriteAllText(banners, "enabled");
-        else File.Delete(banners);
+        BannerPreference.Write(configPath, profile.NotificationBanners);
         if (profile.DoNotDisturb is bool quiet) NotificationQuietMode.Set(quiet, configPath);
     }
 }

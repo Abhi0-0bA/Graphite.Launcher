@@ -12,18 +12,18 @@ using Windows.UI.Notifications.Management;
 
 namespace GraphiteLauncher.Services;
 
-// An opt-in local mirror of newly delivered Windows toasts. It neither removes
+// A local mirror of newly delivered Windows toasts. It neither removes
 // notifications nor changes Windows notification settings or focus assist.
 internal static class NotificationBanners
 {
-    private static string Preference => Path.Combine(Path.GetDirectoryName(GraphiteLauncherCommandsProvider.GetConfigurationPath())!, "notification-banners.enabled");
+    private static string Config => GraphiteLauncherCommandsProvider.GetConfigurationPath();
     private static readonly List<NotificationBannerWindow> Visible = [];
     private static DispatcherTimer? _timer;
     private static bool _reading, _baseline;
     private static int _generation;
     private static HashSet<(uint Id, long Time)> _seen = [];
 
-    internal static bool Enabled => File.Exists(Preference);
+    internal static bool Enabled => BannerPreference.Read(Config);
 
     internal static void Sync()
     {
@@ -45,15 +45,14 @@ internal static class NotificationBanners
     {
         if (Enabled)
         {
-            File.Delete(Preference);
+            BannerPreference.Write(Config, false);
             Stop();
         }
         else
         {
             if (UserNotificationListener.Current.GetAccessStatus() != UserNotificationListenerAccessStatus.Allowed)
                 return Task.FromResult<string?>("Allow notification access first.");
-            Directory.CreateDirectory(Path.GetDirectoryName(Preference)!);
-            File.WriteAllText(Preference, "enabled");
+            BannerPreference.Write(Config, true);
             Start();
         }
         return Task.FromResult<string?>(null);
