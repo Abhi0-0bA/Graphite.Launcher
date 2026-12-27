@@ -1,12 +1,20 @@
 # Graphite Launcher
 
-Graphite Launcher is a native C# extension for the Microsoft PowerToys Command Palette Dock. Version 0.8.0 is a release candidate for Windows 11.
+Graphite Launcher is a native C# extension for the Microsoft PowerToys Command Palette Dock. The 0.9.0 development build targets Windows 11 on x64 and ARM64. Published by Abhiraj Singh.
+
+## Startup, tray and duplicate pins
+
+Windows Start, tray activation and PowerToys share one Graphite process per interactive session. Reopening the editor brings the existing window forward. The first opening per process animates when Windows animations are enabled. In **Settings > General**, **Close to System Tray** keeps the editor available with its current draft. Turn it off and save if closing the window should quit.
+
+Choose **Quit Graphite Launcher** from its tray icon to clear the live bands, stop the Graphite banner listener and managed shortcuts, and restore the taskbars Graphite hid. The saved pins and settings remain. A same-sign-in PowerToys relaunch is suppressed until you open Graphite from Start again. If PowerToys cached a disconnected provider, reload Command Palette. Graphite never changes the native Windows banner settings.
+
+A repeated entire band can be a second pin in PowerToys' saved layout. Exit PowerToys and choose **Settings > General > Repair duplicate Dock pins**. You can also run `GraphiteLauncher.exe --repair-dock` directly from a local build. Confirm the repair, then restart PowerToys. The tool compares exact Graphite pins within each section, keeps the first copy, and saves a dated backup next to Command Palette's settings.json before replacing the file. Different options, sections and other extensions are preserved. If the installed PowerToys version uses a different layout or denies access, remove extra pins using Command Palette settings.
 
 ## Customize the Dock
 
-Open **Graphite Launcher** from Windows Start or run **Configure Graphite Launcher** in Command Palette. Choose **Main Applications**, **Media Controls** or **System Info**. Pick a preset and click **Add**. You can add apps or custom shortcuts to any band. Select a row to edit its name, choose an installed app, browse for an executable or shortcut, or pick an icon. Use the arrows to set the Dock order. **Save changes** writes all three lists locally and the extension watches for updates. **Cancel** discards edits.
+Open **Graphite Launcher** from Windows Start or run **Configure Graphite Launcher** in Command Palette. Choose **Main Applications**, **Media Controls** or **System Info**. Pick a preset and click **Add**. You can add apps or custom shortcuts to any band. Select a row to edit its name, choose an installed app, browse for an executable or shortcut, or pick an icon. Use the arrows to set the Dock order. **Save changes** writes all three lists locally and the extension watches for updates. **Close** follows the tray setting. Only saved edits reach the Dock.
 
-The editor sidebar separates Dock Customization, Dock Appearance, Graphite Notifications and Settings into collapsible branches with indented child pages.
+The Dock preview follows the current draft. The sidebar groups Dock, Personalization and Settings, with a direct link to the project on GitHub.
 
 For a built-in control, change its action or select an action already in the band to swap their positions. Remove a control to return it to the Add menu. Select **Automatic** to restore live artwork after choosing a fixed icon. Use **Show name on the Dock** or **Show live value on the Dock** to set labels per item. In the compact Dock, enable **Show titles** for each band that needs any labels. Graphite sends an empty title for icon-only items, so PowerToys can collapse the text column. Now playing keeps its live title by default. In larger Dock sizes, turn off **Show subtitles** to hide secondary text. Device batteries share a single position and style, expanding to a separate item per reporting device.
 
@@ -34,7 +42,7 @@ Click the Wi-Fi, Bluetooth, bell or speaker icon to open a searchable Graphite p
 
 ### Graphite Notifications
 
-The sidebar groups Dock Customization, Dock Appearance, Graphite Notifications and Settings. Graphite Launcher opens the editor from Main Applications. Remove it and save to hide it, or add it again from the preset picker.
+Graphite Launcher opens the editor from Main Applications. Remove it and save to hide it, or add it again from the preset picker.
 
 Open Notifications and select an installed app or recent sender. The switch controls both Graphite destinations. The checkboxes select banners and notification center independently. Mutes pause only banners for 15, 30 or 60 minutes or until unmuted. Timed periods start when selected. Save changes to apply these choices. Presets retain sender rules and absolute expiry times. Global DND and the banner preference still apply. Clear all dismisses only senders included in the Graphite center. Windows controls native pop-ups, sounds and lock-screen previews separately. The notification settings link opens Windows settings for those options.
 
@@ -64,7 +72,7 @@ In **System Info**, add **System tray** and save. Existing tray shortcuts keep t
 
 The list does not require a visible taskbar. Graphite requests a snapshot of Explorer's active icons through the optional, undocumented ITrayNotify interface. If unavailable, it matches running programs to the current user's saved notification icons. If no processes match, it labels the list as saved icons, which can include inactive apps. Graphite never runs executables from the notification icon cache.
 
-**Experimental live tray:** In the Windows editor, select the gear-shaped **Settings** tab, enable **Live system tray** under **Experimental features**, and save. The preference persists across restarts and starts ManagedShell 0.0.379 automatically on the next flyout opening. When off, the snapshot opens as before and you can manually click **Start experimental live tray**. With the permanent toggle on, the receiver is retained between flyouts to avoid repeated Explorer shell re-registration and window movement. Closing a manually started temporary session still releases its receiver. Icons are monochrome by default; **Original colors** shows unmodified artwork. Enter/double-click forwards a left-click callback; right-click/Shift+F10 requests the app's own context menu. Some applications require their original taskbar or special handling and may ignore callbacks. Graphite no longer uses taskbar UI Automation or temporarily reveals the taskbar to invoke an icon. Snapshot-only mode can focus an existing window, but cannot open a native tray menu.
+**Experimental live tray:** In the Windows editor, enable **Live system tray** under **Settings > Experimental Features**, and save. The preference persists across restarts and starts ManagedShell 0.0.379 automatically on the next flyout opening. When off, the snapshot opens as before and you can manually click **Start experimental live tray**. With the permanent toggle on, the receiver is retained between flyouts to avoid repeated Explorer shell re-registration and window movement. Closing a manually started temporary session still releases its receiver. Icons are monochrome by default; **Original colors** shows unmodified artwork. Enter/double-click forwards a left-click callback; right-click/Shift+F10 requests the app's own context menu. Some applications require their original taskbar or special handling and may ignore callbacks. Graphite no longer uses taskbar UI Automation or temporarily reveals the taskbar to invoke an icon. Snapshot-only mode can focus an existing window, but cannot open a native tray menu.
 
 Explorer-owned tray icons are excluded from Graphite's list because the dock already provides system controls. Live refresh updates rows in place and preserves the scroll position and selected icon.
 
@@ -72,17 +80,22 @@ ManagedShell is a shell replacement library, not a supported Windows notificatio
 
 ### Taskbar hider
 
-In the Windows editor's **Settings** tab, enable **Taskbar hider** and save. The built-in hider runs while the Graphite extension is loaded in Command Palette, hides only the real Explorer taskbars (including secondary monitors), and skips the temporary ManagedShell window. The **Taskbar** button inside the tray flyout requests a five-minute pause or early resume. Turning the setting off or normally exiting the extension restores only taskbars it hid. If the process is forcibly terminated, restarting Explorer may be necessary to restore them.
+In the Windows editor's **Settings** tab, enable **Taskbar hider** and save. The built-in hider runs while Graphite is running, hides only the real Explorer taskbars (including secondary monitors), and skips the temporary ManagedShell window. The **Taskbar** button inside the tray flyout requests a five-minute pause or early resume. Turning the setting off or normally exiting the extension restores only taskbars it hid. If the process is forcibly terminated, restarting Explorer may be necessary to restore them.
 
-The built-in service defers to the existing separate TaskbarHider helper when its named control event is present, so the two do not fight. Disable the external helper's scheduled logon task and stop the helper before switching to the built-in hider. Graphite does not modify scheduled tasks automatically. Both feature settings default to off for existing profiles and are stored locally in `launchers.json`.
+The built-in service defers to the existing separate TaskbarHider helper when its named control event is present, so the two do not fight. For the recognized legacy helper, **Transfer taskbar control** asks before disabling the matching logon task and stopping it. Save changes to use Graphite. Re-enable the legacy task in Task Scheduler to revert the transfer. Turning the built-in hider off and saving offers an optional Explorer restart. Finish file transfers first because open folder windows may close. Graphite does not modify scheduled tasks automatically. Both feature settings default to off for existing profiles and are stored locally in `launchers.json`.
 
 ### Icon files
 
 Graphite renders its vector marks, controls and clock to transparent Windows icon files in its local app cache. Both Dock themes receive absolute file paths. Repeated images share a file, and a different image gets a new path to prevent stale artwork. Terminal and Files continue to use their bundled icons. Other Command Palette extensions can remain disabled.
 
-### Pointer gestures
+### AutoHotkey and pointer gestures
 
-The optional AutoHotkey v2 script in scripts/CommandPalette.ahk brings the topmost Files window forward on Win+E, restoring it if minimized. If no Files window is open, it starts Files using the files-stable.exe alias. When the alias is missing, disabled, or fails to launch, Win+E opens Windows File Explorer. A solo Windows-key release opens the registered Command Palette URI. It falls back to Start if the palette process is absent or activation fails. The script sends no Space keystrokes to the active app. Update any separate startup copy and reload the script when upgrading.
+In **Settings > AutoHotkey**, install v2 if necessary, then select Start or Command Palette for Win, and Windows File Explorer, Files or a local application for Win+E. The master switch defaults to off. Save changes to start or stop the managed script. Selecting both Windows defaults needs no hook. **Retire old startup script** checks the original script, backs up its Startup link in Documents/Graphite Launcher/Scripts, and requests a normal exit from that script. Restore the link to Startup to undo this. Graphite does not stop unrelated scripts.
+
+**New script** creates an editable .ahk file from a blank, Command Palette and Files, always-on-top, or date template. Run custom scripts separately. On ARM64, the launcher runs natively. The optional v2 interpreter can use Windows x64 emulation if needed.
+
+
+The optional AutoHotkey v2 script in scripts/CommandPalette.ahk brings the topmost Files window forward on Win+E, restoring it if minimized. If no Files window is open, it starts Files using the files-stable.exe alias. When the alias is missing, disabled, or fails to launch, Win+E opens Windows File Explorer. A solo Windows-key release opens the registered Command Palette URI. It falls back to Start if the palette process is absent or activation fails. The script sends no Space keystrokes to the active app. Avoid running a separate copy alongside managed shortcuts.
 
 Click the Command icon to open or focus the current default browser. The optional Command Palette shortcut opens the palette through its registered protocol and requests search on hover. Hovering over the speaker displays a small wheel surface. One notch changes system output by two percentage points.
 
@@ -96,21 +109,35 @@ The current Dock SDK has no per-button hover or wheel event. Graphite checks the
 4. Exit PowerToys and stop any previous Graphite Launcher debug session before redeploying to avoid a locked executable. Choose Debug and x64 or ARM64 to match your device, then Build > Deploy GraphiteLauncher (the packaged profile).
 5. In Command Palette run Reload, open Graphite Launcher, and pin its Dock band. For changes to launchers.json, use Reload launchers inside the extension. Reload also retries discovery for blank registered-app targets.
 
-Build an unsigned x64 development MSIX from a Windows terminal:
+The following builds unsigned development packages for both architectures.
 
 ```powershell
 dotnet restore GraphiteLauncher.sln
-dotnet build GraphiteLauncher/GraphiteLauncher.csproj -c Debug -p:Platform=x64 -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=false -p:AppxBundle=Never
+foreach ($platform in 'x64','ARM64') {
+    dotnet build GraphiteLauncher/GraphiteLauncher.csproj -c Release -p:Platform=$platform -r "win-$($platform.ToLowerInvariant())" -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=false -p:AppxBundle=Never -p:UapAppxPackageBuildMode=SideloadOnly
+}
 ```
 
 The local development MSIX is unsigned. Use Visual Studio Deploy for development. Distribution requires a trusted signing certificate matching the publisher in Package.appxmanifest. Keep signing keys out of Git. A warning about missing mspdbcmf.exe means the optional symbols package is unavailable.
 
-### Microsoft Store package
+### MSI setup
 
-The Store build uses the opt-in `GraphiteStoreBuild` property and `Package.Store.appxmanifest`, containing the reserved Store product identity. Run the helper from the repository root to build and verify the unsigned x64 MSIX for Partner Center:
+The per-user WiX 5 setup wraps the development MSIX so Command Palette still discovers the packaged COM extension. Install WiX 5 and build a development package first. A layout preview contains no MSIX or deployment actions. For a real installer, omit `-LayoutOnly` and supply a signed development package through `-PackagePath`. Windows validates package trust during deployment. Sign the final MSI separately before distribution. The setup script neither signs packages nor changes certificate trust.
 
 ```powershell
-.\scripts\Build-Store.ps1
+.\scripts\Build-Installer.ps1 -Architecture x64 -LayoutOnly
+.\scripts\Build-Installer.ps1 -Architecture ARM64 -LayoutOnly
+```
+
+Find the results under `GraphiteLauncher/AppPackages/Setup`. The unchecked AutoHotkey option requests an interactive WinGet install after successful setup. Internet and WinGet are needed only for that optional download. You can retry it in Settings. Removing setup removes a matching Graphite version it originally installed. A separately installed package or AutoHotkey remains independently managed.
+
+### Microsoft Store package
+
+The Store build uses the opt-in `GraphiteStoreBuild` property and `Package.Store.appxmanifest`, containing the reserved Store product identity. Run the helper from the repository root to verify each unsigned Partner Center package.
+
+```powershell
+.\scripts\Build-Store.ps1 -Architecture x64
+.\scripts\Build-Store.ps1 -Architecture ARM64
 ```
 
 Upload the verified MSIX from `GraphiteLauncher/AppPackages/PartnerCenter/`. The helper checks the embedded name, publisher, publisher display name, version, architecture and signature. Development installers have a separate publisher. Explain runFullTrust in Partner Center for the desktop extension and its native Windows integration. Microsoft handles Store signing after certification. Keep both manifest versions and extension registrations in sync before future releases. Store and development packages have different identities; back up configuration through profile presets before switching, and avoid running both providers side by side.
@@ -185,7 +212,8 @@ The Debug executable also accepts `--check-desktop` for non-interactive WPF, ico
 - Add a Win32 .exe launcher and verify launch, custom icon, reorder and remove.
 - Restart PowerToys; verify order/configuration and pinned IDs survive.
 - Edit invalid JSON; verify error and previous configuration preservation.
-- Confirm existing Dock bands and taskbar behavior remain unchanged.
+- Launch from Start twice and from PowerToys. Check the same process and editor, then tray Quit and verify taskbar restoration, stopped shortcuts and no Graphite banners. Check Start relaunch and the next sign-in.
+- Test a signed install, update and uninstall on real x64 and ARM64 desktops. Verify the optional WinGet prompt and application behavior with and without AutoHotkey v2.
 
 ## Attribution
 

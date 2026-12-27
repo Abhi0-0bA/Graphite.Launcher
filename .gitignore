@@ -14,3 +14,5 @@
 *.msixbundle
 *.appinstaller
 launchers.local.json
+*.msi
+*.wixpdb

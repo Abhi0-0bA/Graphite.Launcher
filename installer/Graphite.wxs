@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Publisher: Abhiraj Singh. The signed MSIX owns the COM registration. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Graphite Launcher Setup" Manufacturer="Abhiraj Singh"
+           Version="$(var.Version)" UpgradeCode="D9120A52-DA37-4E02-8CE3-FF0D97299E96"
+           Scope="perUser" InstallerVersion="500" Language="1033">
+    <MajorUpgrade DowngradeErrorMessage="A newer Graphite setup is already installed."/>
+    <MediaTemplate EmbedCab="yes" CompressionLevel="none"/>
+    <Property Id="ARPNOMODIFY" Value="1"/>
+    <Property Id="ARPNOREPAIR" Value="1"/>
+    <Property Id="ARPPRODUCTICON" Value="GraphiteIcon"/>
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/Abhi0-0bA/Graphite.Launcher"/>
+    <Property Id="INSTALLAHK" Secure="yes"/>
+    <Icon Id="GraphiteIcon" SourceFile="$(var.Icon)"/>
+    <Binary Id="SetupIcon" SourceFile="$(var.Icon)"/>
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="GRAPHITEDIR" Name="Graphite Launcher Setup">
+        <Component Id="PackagedExtension" Guid="B454C750-0518-4851-A659-C6F9A5FF8413">
+          <?if $(var.Preview) = "no" ?>
+            <File Source="$(var.PackagePath)" Name="Graphite.msix" Id="GraphitePackage"/>
+          <?endif?>
+          <RegistryValue Root="HKCU" Key="Software\Graphite Launcher\Setup" Name="Version"
+                         Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+          <RemoveFolder Id="RemoveSetupFolder" On="uninstall"/>
+        </Component>
+      </Directory>
+    </StandardDirectory>
+    <Feature Id="Core" Title="Graphite Launcher" Level="1">
+      <ComponentRef Id="PackagedExtension"/>
+    </Feature>
+
+    <?if $(var.Preview) = "yes" ?>
+      <!-- Fail closed even for a silent invocation of a layout preview. -->
+      <Launch Condition="Installed" Message="Layout preview only. Use a signed development package to build an installer."/>
+    <?else?>
+      <!-- Run as the current user. The Windows deployment service verifies trust.
+           Only remove a matching version installed by this MSI, never a Store package. -->
+      <CustomAction Id="RegisterGraphite" Directory="GRAPHITEDIR" Execute="deferred" Impersonate="yes"
+                    Return="check" ExeCommand="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -Command &quot;$ErrorActionPreference='Stop'; $file=Join-Path (Get-Location) 'Graphite.msix'; if ((Get-FileHash -LiteralPath $file).Hash -ne '$(var.Hash)') { throw 'Unexpected payload' }; $existing=Get-AppxPackage -Name GraphiteLauncher; Add-AppxPackage -Path $file; if (!$existing -or (Test-Path 'managed.txt')) { Set-Content -LiteralPath 'managed.txt' -Value '$(var.Version)' }&quot;"/>
+      <CustomAction Id="RemoveGraphite" Directory="GRAPHITEDIR" Execute="deferred" Impersonate="yes"
+                    Return="check" ExeCommand="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -Command &quot;$ErrorActionPreference='Stop'; if (Test-Path 'managed.txt') { Get-AppxPackage -Name GraphiteLauncher | Where-Object { $_.Publisher -eq 'CN=Graphite Launcher Development' -and $_.Version -eq '$(var.Version).0' -and $_.Architecture -eq '$(var.Arch)' } | Remove-AppxPackage; Remove-Item -LiteralPath 'managed.txt' }&quot;"/>
+      <CustomAction Id="OfferAutoHotkey" Directory="LocalAppDataFolder" Execute="immediate"
+                    Return="asyncNoWait" ExeCommand="&quot;[LocalAppDataFolder]Microsoft\WindowsApps\winget.exe&quot; install --exact --id AutoHotkey.AutoHotkey --source winget --interactive"/>
+      <InstallExecuteSequence>
+        <Custom Action="RegisterGraphite" Before="InstallFinalize" Condition="NOT Installed"/>
+        <Custom Action="RemoveGraphite" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE"/>
+        <Custom Action="OfferAutoHotkey" After="InstallFinalize" Condition="NOT Installed AND INSTALLAHK=1 AND UILevel=5"/>
+      </InstallExecuteSequence>
+    <?endif?>
+
+    <Property Id="DefaultUIFont" Value="Normal"/>
+    <UI>
+      <TextStyle Id="Normal" FaceName="Segoe UI" Size="9"/>
+      <TextStyle Id="Headline" FaceName="Segoe UI" Size="16" Bold="yes"/>
+      <TextStyle Id="Section" FaceName="Segoe UI" Size="10" Bold="yes"/>
+      <TextStyle Id="Note" FaceName="Segoe UI" Size="8" Red="77" Green="80" Blue="87"/>
+      <Dialog Id="Setup" Width="390" Height="267" Title="Graphite Launcher - $(var.Arch)">
+        <Control Id="Logo" Type="Icon" X="19" Y="16" Width="33" Height="33" IconSize="32" Text="SetupIcon"/>
+        <Control Id="Heading" Type="Text" X="59" Y="14" Width="309" Height="25" Text="{\Headline}Graphite Launcher"/>
+        <Control Id="Detail" Type="Text" X="60" Y="40" Width="310" Height="17" Text="PowerToys Command Palette extension  ·  [ProductVersion]  ·  $(var.Arch)"/>
+        <Control Id="HeaderLine" Type="Line" X="18" Y="63" Width="354" Height="1"/>
+        <Control Id="Main" Type="Text" X="20" Y="74" Width="350" Height="19" Text="{\Section}Install for your Windows account"/>
+        <Control Id="Description" Type="Text" X="20" Y="96" Width="350" Height="35" Text="Install PowerToys with Command Palette enabled first. Quit Graphite before updating. Graphite keeps your Dock preferences on this device."/>
+        <Control Id="AutoHotkey" Type="CheckBox" X="20" Y="137" Width="350" Height="18" Property="INSTALLAHK" CheckBoxValue="1" Text="Install AutoHotkey v2 for optional Windows key shortcuts"/>
+        <Control Id="Subtext" Type="Text" X="32" Y="157" Width="337" Height="35" Text="{\Note}Opens a separate WinGet installer after setup. Review its terms there. Shortcuts stay off until you enable them in Graphite."/>
+        <Control Id="Author" Type="Text" X="20" Y="201" Width="350" Height="15" Text="{\Note}Publisher: Abhiraj Singh"/>
+        <Control Id="Footer" Type="Line" X="18" Y="221" Width="354" Height="1"/>
+        <?if $(var.Preview) = "yes" ?>
+          <Control Id="Preview" Type="Text" X="20" Y="235" Width="245" Height="18" Text="{\Section}Layout preview - Installation disabled"/>
+        <?else?>
+          <Control Id="Install" Type="PushButton" X="212" Y="232" Width="75" Height="23" Default="yes" Text="&amp;Install">
+            <Publish Event="EndDialog" Value="Return"/>
+          </Control>
+        <?endif?>
+        <Control Id="Cancel" Type="PushButton" X="295" Y="232" Width="75" Height="23" Cancel="yes" Text="&amp;Cancel">
+          <Publish Event="EndDialog" Value="Exit"/>
+        </Control>
+      </Dialog>
+      <Dialog Id="Finish" Width="350" Height="160" Title="[ProductName]">
+        <Control Id="Heading" Type="Text" X="18" Y="15" Width="314" Height="28" Text="{\Headline}Graphite is installed"/>
+        <Control Id="Detail" Type="Text" X="19" Y="51" Width="312" Height="53" Text="Open Graphite Launcher from Start. In Command Palette settings, enable the extension and add each Graphite band once. Manage shortcuts under Settings > AutoHotkey."/>
+        <Control Id="Done" Type="PushButton" X="255" Y="120" Width="75" Height="23" Default="yes" Cancel="yes" Text="&amp;Finish">
+          <Publish Event="EndDialog" Value="Return"/>
+        </Control>
+      </Dialog>
+      <InstallUISequence>
+        <Show Dialog="Setup" Before="LaunchConditions" Condition="NOT Installed"/>
+        <Show Dialog="Finish" OnExit="success" Condition="NOT Installed AND NOT REMOVE"/>
+      </InstallUISequence>
+    </UI>
+  </Package>
+</Wix>
