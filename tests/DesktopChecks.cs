@@ -357,7 +357,15 @@ internal static class DesktopChecks
             NotificationText.Links("file:///temp javascript:alert(1) https://example.org/a?x=1.").Single().Text != "https://example.org/a?x=1")
             throw new InvalidDataException("Notification links or code extraction");
         var relay = new RegisteredApp("KDE Connect", "org.kde.kdeconnect");
+        foreach (var app in ForwardedApps.Known)
+        {
+            if (ForwardedApps.Match(relay, app.Name)?.Name != app.Name || NotificationArt.Badge(app).Width <= 0)
+                throw new InvalidDataException("Forwarded sender identity or artwork: " + app.Name);
+        }
+        Console.WriteLine($"PASS: All {ForwardedApps.Known.Length} forwarded sender names resolve to their own badge.");
         if (ForwardedApps.Match(relay, "Gmail: subject")?.Name != "Gmail" ||
+            ForwardedApps.Match(relay, "com.microsoft.office.outlook")?.Icon != "microsoftoutlook" ||
+            ForwardedApps.Match(relay, "WhatsApp: chat")?.Name != "WhatsApp" ||
             ForwardedApps.Match(relay, "KFC")?.Icon != "kfc" ||
             ForwardedApps.Match(relay, "Facebook Messenger")?.Icon != "messenger" ||
             ForwardedApps.Match(relay, "Other: Gmail") is not null ||

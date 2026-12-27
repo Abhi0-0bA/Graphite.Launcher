@@ -18,15 +18,15 @@ internal sealed record ForwardedApp(string Name, string Icon, string Color, para
 internal static class ForwardedApps
 {
     internal static readonly ForwardedApp[] Known = [
-        new("WhatsApp Business", "whatsapp", "25D366", "WhatsApp", "com.whatsapp.w4b"),
+        new("WhatsApp Business", "whatsapp", "25D366", "com.whatsapp.w4b"),
         new("WhatsApp", "whatsapp", "25D366", "WhatsApp Desktop", "com.whatsapp"),
         new("Facebook Messenger", "messenger", "0084FF", "Messenger", "com.facebook.orca"),
         new("Facebook", "facebook", "1877F2", "Facebook Lite", "com.facebook.katana"),
         new("Instagram", "instagram", "E4405F", "Instagram Lite", "com.instagram.android"),
         new("Gmail", "gmail", "EA4335", "Google Mail", "com.google.android.gm"),
-        new("Outlook", "", "0078D4", "Microsoft Outlook", "Outlook (new)", "com.microsoft.office.outlook"),
-        new("Teams", "", "6869C9", "Microsoft Teams", "com.microsoft.teams"),
-        new("LinkedIn", "", "0A66C2", "com.linkedin.android"),
+        new("Outlook", "microsoftoutlook", "0078D4", "Microsoft Outlook", "Outlook (new)", "com.microsoft.office.outlook"),
+        new("Teams", "microsoftteams", "6869C9", "Microsoft Teams", "com.microsoft.teams"),
+        new("LinkedIn", "linkedin", "0A66C2", "com.linkedin.android"),
         new("Google Messages", "googlemessages", "4285F4", "Messages", "com.google.android.apps.messaging"),
         new("Google Chat", "googlechat", "34A853", "com.google.android.apps.dynamite"),
         new("Google Meet", "googlemeet", "00897B", "com.google.android.apps.tachyon"),
@@ -43,7 +43,7 @@ internal static class ForwardedApps
         new("YouTube", "youtube", "FF0000", "com.google.android.youtube"),
         new("Spotify", "spotify", "1DB954", "com.spotify.music"),
         new("Netflix", "netflix", "E50914", "com.netflix.mediaclient"),
-        new("Prime Video", "", "00A8E1", "Amazon Prime Video"),
+        new("Prime Video", "primevideo", "00A8E1", "Amazon Prime Video"),
         new("Twitch", "twitch", "9146FF"),
         new("Apple Music", "applemusic", "FA243C"),
         new("Slack", "slack", "E01E5A", "com.Slack"),
@@ -51,7 +51,7 @@ internal static class ForwardedApps
         new("WeChat", "wechat", "07C160"),
         new("LINE", "line", "06C755"),
         new("Viber", "viber", "7360F2"),
-        new("Truecaller", "truecaller", "0C8BEF"),
+        new("Truecaller", "", "0C8BEF"),
         new("Google Calendar", "googlecalendar", "4285F4", "Calendar"),
         new("Google Drive", "googledrive", "4285F4", "Drive"),
         new("Google Maps", "googlemaps", "34A853", "Maps"),
@@ -62,8 +62,8 @@ internal static class ForwardedApps
         new("Google Chrome", "googlechrome", "4285F4", "Chrome"),
         new("Google", "google", "4285F4"),
         new("Firefox", "firefoxbrowser", "FF7139", "Mozilla Firefox"),
-        new("Microsoft Edge", "", "0078D4", "Edge"),
-        new("OneDrive", "", "0078D4", "Microsoft OneDrive"),
+        new("Microsoft Edge", "microsoftedge", "0078D4", "Edge"),
+        new("OneDrive", "microsoftonedrive", "0078D4", "Microsoft OneDrive"),
         new("Microsoft Authenticator", "", "0078D4", "Authenticator"),
         new("Microsoft To Do", "", "2876EA", "To Do"),
         new("GitHub", "github", "F2F2F2"),
@@ -73,19 +73,19 @@ internal static class ForwardedApps
         new("Notion", "notion", "F2F2F2"),
         new("Duolingo", "duolingo", "58CC02"),
         new("Steam", "steam", "58A7DA"),
-        new("Xbox", "", "6BBA50"),
+        new("Xbox", "xbox", "6BBA50"),
         new("PlayStation App", "playstation", "5287EB", "PS App"),
-        new("Amazon", "", "FF9900", "Amazon Shopping"),
+        new("Amazon", "amazon", "FF9900", "Amazon Shopping"),
         new("Flipkart", "flipkart", "3793FF"),
         new("Myntra", "", "EF5681"),
-        new("Meesho", "meesho", "F43397"),
+        new("Meesho", "", "F43397"),
         new("Swiggy", "swiggy", "FC8019", "in.swiggy.android"),
         new("Zomato", "zomato", "E23744", "com.application.zomato"),
         new("Blinkit", "", "F8CB46", "Grofers"),
         new("Zepto", "", "BC80FF"),
         new("KFC", "kfc", "F13545", "KFC India", "KFC Australia"),
         new("McDonald's", "mcdonalds", "FFC72C", "McDonalds"),
-        new("Domino's", "dominos", "32A0CF", "Domino's Pizza"),
+        new("Domino's", "", "32A0CF", "Domino's Pizza"),
         new("Uber Eats", "ubereats", "06C167", "UberEats"),
         new("Uber", "uber", "F2F2F2"),
         new("Ola", "", "D0DB41", "Ola Cabs"),
@@ -95,9 +95,9 @@ internal static class ForwardedApps
         new("Paytm", "paytm", "00BAF2"),
         new("BHIM", "", "FF8C00"),
         new("CRED", "", "F2F2F2"),
-        new("MyJio", "", "2973F2"),
-        new("Airtel", "", "EE3939", "Airtel Thanks"),
-        new("HDFC Bank", "", "5598D5", "HDFC Bank MobileBanking"),
+        new("MyJio", "jio", "2973F2"),
+        new("Airtel", "airtel", "EE3939", "Airtel Thanks"),
+        new("HDFC Bank", "hdfcbank", "5598D5", "HDFC Bank MobileBanking"),
         new("ICICI Bank", "", "F38442", "iMobile Pay", "iMobile"),
         new("YONO SBI", "", "CB6DBC"),
         new("CommBank", "", "FFCC00", "Commonwealth Bank"),
@@ -109,10 +109,10 @@ internal static class ForwardedApps
         new("Samsung Messages", "samsung", "3399FF"),
         new("Samsung Health", "samsung", "44BB88"),
         new("Samsung Wallet", "samsungpay", "5599FF"),
-        new("Gboard", "gboard", "4285F4"),
+        new("Gboard", "", "4285F4"),
         new("Android System", "android", "3DDC84"),
         new("Find My Device", "android", "3DDC84", "Find Hub"),
-        new("Google Wallet", "googlewallet", "4285F4"),
+        new("Google Wallet", "", "4285F4"),
         new("Gmail Go", "gmail", "EA4335"),
         new("WhatsApp Beta", "whatsapp", "25D366", "WhatsApp"),
         new("Proton Mail", "protonmail", "9A82FF"),
@@ -130,18 +130,22 @@ internal static class ForwardedApps
         app.Name.Equals("KDE Connect", StringComparison.OrdinalIgnoreCase) ||
         app.Name.Equals("Phone Link", StringComparison.OrdinalIgnoreCase);
 
+    private static ForwardedApp? Find(string label) =>
+        Known.FirstOrDefault(x => x.Name.Equals(label, StringComparison.OrdinalIgnoreCase))
+        ?? Known.FirstOrDefault(x => x.Matches(label));
+
     internal static ForwardedApp? Match(RegisteredApp sender, string title)
     {
         if (!Relay(sender)) return null;
         string label = title.Replace("\u200e", "").Replace("\u200f", "").Trim();
-        var exact = Known.FirstOrDefault(x => x.Matches(label));
+        var exact = Find(label);
         if (exact is not null) return exact;
         foreach (var separator in new[] { " · ", " • ", " — ", " - ", ": ", " (", " | ", " – " })
         {
             int split = label.IndexOf(separator, StringComparison.Ordinal);
             if (split <= 0) continue;
             var prefix = label[..split].Trim();
-            var match = Known.FirstOrDefault(x => x.Matches(prefix));
+            var match = Find(prefix);
             if (match is not null) return match;
         }
         return null;
