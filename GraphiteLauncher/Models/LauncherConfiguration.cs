@@ -8,7 +8,11 @@ internal sealed record LauncherEntry(
 
 internal sealed record LauncherConfiguration(int Version, List<LauncherEntry> Launchers,
     List<LauncherEntry>? Media = null, List<LauncherEntry>? SystemInfo = null,
-    bool LiveTrayEnabled = false, bool HideTaskbar = false, AppearanceSettings? Appearance = null, Dictionary<string, SenderRule>? Senders = null, bool EditorShortcutConfigured = false);
+    bool LiveTrayEnabled = false, bool HideTaskbar = false, AppearanceSettings? Appearance = null, Dictionary<string, SenderRule>? Senders = null, bool EditorShortcutConfigured = false,
+    bool CloseToTray = true, HotkeySettings? Hotkeys = null);
+
+internal sealed record HotkeySettings(bool Enabled = false, string WinKey = "Palette",
+    string WinE = "Files", string CustomPath = "");
 
 internal sealed record SenderRule(string Name, bool Enabled = true, bool Banner = true, bool Center = true, long MutedUntil = 0)
 {

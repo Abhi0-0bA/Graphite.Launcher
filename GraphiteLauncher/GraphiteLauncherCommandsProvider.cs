@@ -12,6 +12,7 @@ namespace GraphiteLauncher;
 
 public partial class GraphiteLauncherCommandsProvider : CommandProvider
 {
+    private volatile bool _disposed;
     private readonly FileSystemWatcher? _watcher;
     private readonly Timer _reloadTimer;
     private readonly Lock _reloadLock = new();
@@ -39,7 +40,6 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
         _configure = new ListItem(configure) { Title = configure.Name, Subtitle = "Edit Main Applications, Media Controls and System Info" };
         _commands = [new CommandItem(_page) { Title = DisplayName }, _configure];
         Reload();
-        _ = Desktop.Dispatcher.InvokeAsync(NotificationBanners.Start);
         _interaction = new DockInteraction(_media);
         _reloadTimer = new Timer(_ => Reload());
         var folder = Path.GetDirectoryName(_store.FilePath)!;
@@ -70,7 +70,7 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
 
     private void Reload(bool resolveMissingTargets = false)
     {
-        lock (_reloadLock) ReloadCore(resolveMissingTargets);
+        lock (_reloadLock) { if (!_disposed) ReloadCore(resolveMissingTargets); }
     }
 
     private void ReloadCore(bool resolveMissingTargets)
@@ -83,7 +83,12 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
             _media.Configure(_store);
             _system.Configure(_store);
             _band.Items = _launchers;
-            _ = Desktop.Dispatcher.InvokeAsync(NotificationBanners.Sync);
+            _ = Desktop.Dispatcher.InvokeAsync(() =>
+            {
+                if (_disposed) return;
+                NotificationBanners.Sync();
+                HotkeyService.Apply(_store.Hotkeys);
+            });
         }
 
         var edit = new EditConfigurationCommand(_store.FilePath);
@@ -97,17 +102,32 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
             new ListItem(reload) { Subtitle = _store.Error ?? "Apply saved changes and retry detection of missing app targets" }]);
     }
 
+    internal void SetTaskbar(bool hidden) => _system.SetTaskbar(hidden);
+
     public override ICommandItem[] TopLevelCommands() => _commands;
-    public override ICommandItem[] GetDockBands() => [_band, _media.Band, _system.Band];
+    public override ICommandItem[] GetDockBands() => _disposed ? [] : [_band, _media.Band, _system.Band];
     public override void Dispose()
     {
-        TrayWindow.CloseActive();
+        lock (_reloadLock)
+        {
+            if (_disposed) return;
+            _disposed = true;
+        }
+        Desktop.Dispatcher.Invoke(() =>
+        {
+            NotificationBanners.Stop();
+            HotkeyService.Stop();
+            TrayWindow.CloseActive();
+        });
         _watcher?.Dispose();
         _reloadTimer.Dispose();
         _interaction.Dispose();
         _media.Dispose();
         _system.Dispose();
-        _ = Desktop.Dispatcher.InvokeAsync(NotificationBanners.Stop);
+        // Notify existing Dock views before releasing the COM server.
+        _band.Items = [];
+        _media.Band.Items = [];
+        _system.Band.Items = [];
         base.Dispose();
         GC.SuppressFinalize(this);
     }

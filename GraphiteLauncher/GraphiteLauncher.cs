@@ -12,14 +12,8 @@ namespace GraphiteLauncher;
 [Guid("25b4b8d6-a348-45e9-bd2b-3bfe5dab3b56")]
 public sealed partial class GraphiteLauncher : IExtension, IDisposable
 {
-    private readonly ManualResetEvent _extensionDisposedEvent;
-
     private readonly GraphiteLauncherCommandsProvider _provider = new();
-
-    public GraphiteLauncher(ManualResetEvent extensionDisposedEvent)
-    {
-        this._extensionDisposedEvent = extensionDisposedEvent;
-    }
+    private int _stopped;
 
     public object? GetProvider(ProviderType providerType)
     {
@@ -30,9 +24,17 @@ public sealed partial class GraphiteLauncher : IExtension, IDisposable
         };
     }
 
+    // A recycled PowerToys client can release its reference while the
+    // independent tray and editor still need the shared provider.
     public void Dispose()
     {
-        _provider.Dispose();
-        _extensionDisposedEvent.Set();
+        if (Services.LauncherSession.Current is null) Shutdown();
+    }
+
+    internal void SetTaskbar(bool hidden) => _provider.SetTaskbar(hidden);
+
+    internal void Shutdown()
+    {
+        if (Interlocked.Exchange(ref _stopped, 1) == 0) _provider.Dispose();
     }
 }

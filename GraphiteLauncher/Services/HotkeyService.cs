@@ -1,0 +1,80 @@
+// Publisher: Abhiraj Singh
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using GraphiteLauncher.Models;
+
+namespace GraphiteLauncher.Services;
+
+// STA-owned. Never stop an unrelated AutoHotkey process or autostart a
+// user-authored script. Only the bundled preset is managed by the switch.
+internal static class HotkeyService
+{
+    private static readonly string[] ExeNames = ["AutoHotkey64.exe", "AutoHotkey.exe", "AutoHotkey32.exe"];
+    private static Process? _process;
+    private static HotkeySettings? _current;
+    internal static string Template => Path.Combine(AppContext.BaseDirectory, "Assets", "CommandPalette.ahk");
+    internal static string Scripts => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Graphite Launcher", "Scripts");
+    internal static string? Interpreter => new[]
+    {
+        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs"),
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
+    }.SelectMany(root => ExeNames
+        .Select(exe => Path.Combine(root, "AutoHotkey", "v2", exe))).FirstOrDefault(File.Exists);
+
+    internal static bool Running => _process is { HasExited: false };
+    internal static string? Error { get; private set; }
+
+    internal static void Apply(HotkeySettings settings)
+    {
+        if (_current == settings && Running) return;
+        Stop();
+        Error = null;
+        if (!settings.Enabled || (settings.WinE == "Explorer" && settings.WinKey == "Start")) return;
+        try
+        {
+            var exe = Interpreter ?? throw new FileNotFoundException("Install AutoHotkey v2 to enable shortcuts.");
+            if (!File.Exists(Template)) throw new FileNotFoundException("Shortcut preset is missing.");
+            if (settings.WinE == "Custom" && (!File.Exists(settings.CustomPath) ||
+                !settings.CustomPath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
+                !Path.IsPathFullyQualified(settings.CustomPath) || settings.CustomPath.StartsWith(@"\\", StringComparison.Ordinal)))
+                throw new InvalidDataException("Choose an existing local .exe for Win + E.");
+            var info = new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = AppContext.BaseDirectory };
+            info.ArgumentList.Add("/ErrorStdOut");
+            info.ArgumentList.Add(Template);
+            info.ArgumentList.Add(settings.WinKey);
+            info.ArgumentList.Add(settings.WinE);
+            info.ArgumentList.Add(settings.WinE == "Custom" ? settings.CustomPath : "");
+            info.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            _process = Process.Start(info);
+            _current = settings;
+        }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    internal static void Stop()
+    {
+        using var child = _process;
+        _current = null;
+        _process = null;
+        if (child is null) return;
+        try { if (!child.HasExited) { child.Kill(); child.WaitForExit(1500); } }
+        catch (Exception ex) { Error = ex.Message; }
+    }
+
+    internal static void Install()
+    {
+        var winget = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Microsoft", "WindowsApps", "winget.exe");
+        if (!File.Exists(winget))
+        {
+            Bands.BandCommand.Open("https://www.autohotkey.com/");
+            return;
+        }
+        Process.Start(new ProcessStartInfo(winget, "install --exact --id AutoHotkey.AutoHotkey --source winget --interactive")
+            { UseShellExecute = true })?.Dispose();
+    }
+}

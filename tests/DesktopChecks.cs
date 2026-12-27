@@ -19,6 +19,7 @@ internal static class DesktopChecks
 {
     internal static void Run()
     {
+        CheckStartup();
         string[] glyphs = ["command", "openai", "spotify", "claude", "youtube", "googlechrome", "firefox",
             "previous", "play", "pause", "next", "volume", "quiet", "muted", "music", "wifi", "tray", "bluetooth",
             "phone", "mouse", "keyboard", "headphones", "clock", "bell", "battery", "browser", "app"];
@@ -183,6 +184,55 @@ internal static class DesktopChecks
         return path;
     }
 
+    private static void CheckStartup()
+    {
+        var prefix = @"Local\Graphite.Test." + Guid.NewGuid().ToString("N");
+        using (var primary = new LauncherSession(prefix))
+        {
+            var otherOwner = true;
+            var other = new System.Threading.Thread(() =>
+            {
+                using var secondary = new LauncherSession(prefix);
+                otherOwner = secondary.Primary;
+                secondary.Show();
+            });
+            other.Start();
+            other.Join();
+            using var wake = System.Threading.EventWaitHandle.OpenExisting(prefix + "Show");
+            if (!primary.Primary || otherOwner || !wake.WaitOne(1000))
+                throw new InvalidDataException("Another activation must wake the owner without starting a second instance.");
+        }
+        using var replacement = new LauncherSession(prefix);
+        if (!replacement.Primary) throw new InvalidDataException("Lock not released");
+        var layout = System.Text.Json.Nodes.JsonNode.Parse("""
+            {"DockSettings":{"StartBands":[
+              {"CommandId":"org.graphite.launcher.dock","ProviderId":"GraphiteLauncher_test!App!ID","ShowTitles":true},
+              {"CommandId":"org.graphite.launcher.dock","ProviderId":"GraphiteLauncher_test!App!ID","ShowTitles":true},
+              {"CommandId":"org.graphite.launcher.dock","ProviderId":"GraphiteLauncher_test!App!ID","ShowTitles":false},
+              {"CommandId":"unrelated"},{"CommandId":"unrelated"}]}}
+            """)!.AsObject();
+        if (DockPinRepair.Deduplicate(layout) != 1 || DockPinRepair.Deduplicate(layout) != 0 ||
+            layout["DockSettings"]!["StartBands"]!.AsArray().Count != 4)
+            throw new InvalidDataException("Dock repair must preserve distinct pins");
+        if (Environment.GetEnvironmentVariable("GRAPHITE_TEST_LAYOUT") is string path)
+        {
+            // An optional, read-only input. Exercise file replacement only on a temporary copy.
+            var fixture = Directory.CreateTempSubdirectory("GraphitePins");
+            try
+            {
+                var copy = Path.Combine(fixture.FullName, "settings.json");
+                File.Copy(path, copy);
+                Console.WriteLine(DockPinRepair.Repair(copy));
+                if (!DockPinRepair.Repair(copy).StartsWith("No duplicate", StringComparison.Ordinal))
+                    throw new InvalidDataException("Repair was not idempotent");
+                foreach (var backup in fixture.GetFiles("*.bak"))
+                    if (File.ReadAllText(backup.FullName) != File.ReadAllText(path)) throw new InvalidDataException("Incorrect backup");
+            }
+            finally { fixture.Delete(true); }
+        }
+        Console.WriteLine("PASS: Single-instance wake, owner release and selective Dock pin repair.");
+    }
+
     private static void CheckLayout(LauncherWindow editor)
     {
         var panel = (FrameworkElement)editor.Content;
@@ -195,18 +245,10 @@ internal static class DesktopChecks
         var drawing = new DrawingVisual();
         using (var ctx = drawing.RenderOpen())
         {
-            ctx.DrawRectangle(editor.Background, null, new Rect(0, 0, 790, 590));
+            ctx.DrawRectangle(editor.Background, null, new Rect(0, 0, 1048, 660));
             ctx.DrawRectangle(new VisualBrush(panel), null, new Rect(24, 20, panel.ActualWidth, panel.ActualHeight));
-            int x = 22;
-            foreach (var name in new[] { "command", "openai", "spotify", "claude", "youtube", "googlechrome", "firefox",
-                "previous", "play", "pause", "next", "volume", "quiet", "muted", "music", "wifi", "bluetooth",
-                "phone", "mouse", "keyboard", "headphones", "clock", "bell", "battery", "browser", "app" })
-            {
-                ctx.DrawImage(GraphiteIcons.Image(name), new Rect(x, 535, 24, 24));
-                x += 29;
-            }
         }
-        var bitmap = new RenderTargetBitmap(790, 590, 96, 96, PixelFormats.Pbgra32);
+        var bitmap = new RenderTargetBitmap(1048, 660, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(drawing);
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
@@ -488,6 +530,13 @@ internal static class DesktopChecks
             editor.ActionPicker.SelectedIndex = 2;
             editor.SystemTab.IsChecked = true;
             editor.RemoveButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            editor.HotkeyTab.IsChecked = true;
+            editor.WinEPicker.SelectedValue = "Custom";
+            if (!editor.CloseToTraySwitch.IsChecked.GetValueOrDefault() || editor.HotkeySwitch.IsChecked == true ||
+                editor.HotkeyPage.Visibility != Visibility.Visible || editor.ManagerPicker.Visibility != Visibility.Visible)
+                throw new InvalidDataException("Hotkey settings or tray defaults");
+            editor.WinEPicker.SelectedValue = "Explorer";
+            if (editor.ManagerPicker.Visibility != Visibility.Collapsed) throw new InvalidDataException("File picker visibility");
             editor.SettingsTab.IsChecked = true;
             if (editor.SettingsPanel.Visibility != Visibility.Visible || editor.LauncherPanel.Visibility != Visibility.Collapsed)
                 throw new InvalidDataException("Settings tab visibility");

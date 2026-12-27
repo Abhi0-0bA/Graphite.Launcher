@@ -7,7 +7,8 @@ using Shmuelie.WinRTServer;
 using Shmuelie.WinRTServer.CsWinRT;
 using System;
 using System.Threading;
-using System.Threading.Tasks;
+using GraphiteLauncher.Editor;
+using GraphiteLauncher.Services;
 
 namespace GraphiteLauncher;
 
@@ -23,29 +24,46 @@ public class Program
             return;
         }
 #endif
-        if (args.Length > 0 && args[0] == "-RegisterProcessAsComServer")
+        if (args is ["--repair-dock"])
         {
-            global::Shmuelie.WinRTServer.ComServer server = new();
+            Desktop.Dispatcher.Invoke(LauncherWindow.ConfirmDockRepair);
+            return;
+        }
 
-            ManualResetEvent extensionDisposedEvent = new(false);
-            
-            // We are instantiating an extension instance once above, and returning it every time the callback in RegisterExtension below is called.
-            // This makes sure that only one instance of SampleExtension is alive, which is returned every time the host asks for the IExtension object.
-            // If you want to instantiate a new instance each time the host asks, create the new instance inside the delegate.
-            GraphiteLauncher extensionInstance = new(extensionDisposedEvent);
-            server.RegisterClass<GraphiteLauncher, IExtension>(() => extensionInstance);
+        bool fromHost = args.Length > 0 && args[0] == "-RegisterProcessAsComServer";
+        using var session = new LauncherSession();
+        if (!session.Primary)
+        {
+            if (!fromHost) session.Show();
+            return;
+        }
+        if (LauncherSession.Suppressed(fromHost)) return;
+
+        // Register even when the Start menu activated us first. COM activation
+        // can then use the same factory without launching another provider.
+        var server = new ComServer();
+        using var extension = new GraphiteLauncher();
+        session.Attach(extension.SetTaskbar);
+        server.RegisterClass<GraphiteLauncher, IExtension>(() => extension);
+        LauncherTray? tray = null;
+        try
+        {
             server.Start();
-            
-            // This will make the main thread wait until the event is signalled by the extension class.
-            // Since we have single instance of the extension object, we exit as soon as it is disposed.
-            extensionDisposedEvent.WaitOne();
+            tray = Desktop.Dispatcher.Invoke(() => new LauncherTray(session));
+            if (!fromHost) session.Show();
+            session.Wait();
+        }
+        finally
+        {
+            extension.Shutdown();
+            Desktop.Dispatcher.Invoke(() =>
+            {
+                QuickPanelWindow.CloseActive();
+                LauncherWindow.CloseActive();
+                tray?.Dispose();
+            });
             server.Stop();
             server.UnsafeDispose();
-        }
-        else
-        {
-            Editor.Desktop.Dispatcher.Invoke(() => Editor.LauncherWindow.Open(
-                GraphiteLauncherCommandsProvider.GetConfigurationPath(), modal: true));
         }
     }
 }

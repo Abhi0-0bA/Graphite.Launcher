@@ -51,12 +51,16 @@ internal sealed partial class LauncherWindow : Window
     private RegisteredApp[] _apps = [];
     private bool _updating;
     private static LauncherWindow? _active;
+    private static bool _playedIntro;
+    private bool _closeToTray;
+    internal static void CloseActive() => _active?.Close();
 
     internal static void Open(string path, bool modal)
     {
         if (_active != null)
         {
-            _active.WindowState = WindowState.Normal;
+            if (!_active.IsVisible) _active.Show();
+            if (_active.WindowState == WindowState.Minimized) _active.WindowState = WindowState.Normal;
             _active.Activate();
             return;
         }
@@ -64,6 +68,18 @@ internal sealed partial class LauncherWindow : Window
         {
             _active = new LauncherWindow(new ConfigurationStore(path));
             _active.Closed += (_, _) => _active = null;
+            _active.Closing += (_, e) =>
+            {
+                if (LauncherSession.Current is not { Quitting: false } session || _active is null) return;
+                if (!_active._closeToTray) { session.Quit(); return; }
+                e.Cancel = true;
+                _active.Hide();
+            };
+            if (!_playedIntro)
+            {
+                PopupMotion.Enter(_active);
+                _playedIntro = true;
+            }
             if (modal) _active.ShowDialog();
             else _active.Show();
         }
@@ -85,7 +101,9 @@ internal sealed partial class LauncherWindow : Window
         AppearanceTone.SelectionChanged += (_, _) => PreviewTheme();
         _snapshot = File.ReadAllText(store.FilePath);
         LiveTraySwitch.IsChecked = store.LiveTrayEnabled;
-        HideTaskbarSwitch.IsChecked = store.HideTaskbar;
+        HideTaskbarSwitch.IsChecked = _taskbarEnabled = store.HideTaskbar;
+        CloseToTraySwitch.IsChecked = _closeToTray = store.CloseToTray;
+        LoadAutomation(store.Hotkeys);
         LoadAppearance(store.Appearance);
         BannerSwitch.IsChecked = BannerPreference.Read(store.FilePath);
         RefreshQuietMode();
@@ -146,6 +164,8 @@ internal sealed partial class LauncherWindow : Window
     {
         bool settings = sender != MainTab && sender != SystemTab && sender != MediaTab;
         PageTitle.Text = ((RadioButton)sender).Content.ToString();
+        HotkeyPage.Visibility = sender == HotkeyTab ? Visibility.Visible : Visibility.Collapsed;
+        if (sender == HotkeyTab) RefreshAutomation();
         GeneralPage.Visibility = sender == SettingsTab ? Visibility.Visible : Visibility.Collapsed;
         AppearancePage.Visibility = sender == AppearanceTab ? Visibility.Visible : Visibility.Collapsed;
         ThemesPage.Visibility = sender == ThemesTab ? Visibility.Visible : Visibility.Collapsed;
@@ -158,7 +178,7 @@ internal sealed partial class LauncherWindow : Window
         LauncherPanel.Visibility = Preset.Visibility = AddButton.Visibility = settings ? Visibility.Collapsed : Visibility.Visible;
         if (settings)
         {
-            HiderStatus.Visibility = TaskbarHiderService.LegacyRunning() ? Visibility.Visible : Visibility.Collapsed;
+            TransferHider.Visibility = HiderStatus.Visibility = TaskbarHiderService.LegacyRunning() ? Visibility.Visible : Visibility.Collapsed;
             return;
         }
         _tab = sender == MediaTab ? 1 : sender == SystemTab ? 2 : 0;
@@ -173,6 +193,7 @@ internal sealed partial class LauncherWindow : Window
         var available = Controls.Where(c => !Entries.Any(x => x.Kind == "control" && x.Target == c.Target));
         Preset.ItemsSource = available.Select(c => c.Name).Concat(LauncherPresets.Names).ToArray();
         Preset.SelectedItem = _tab == 0 ? "Custom shortcut" : available.FirstOrDefault()?.Name ?? "Custom shortcut";
+        RefreshPreview();
         Rows.Items.Clear();
         foreach (var item in Entries) Rows.Items.Add(new ListBoxItem { Content = Row(item), Padding = new Thickness(9, 4, 9, 4), MinHeight = 41 });
         Rows.SelectedIndex = Math.Min(index, Entries.Count - 1);
@@ -243,6 +264,7 @@ internal sealed partial class LauncherWindow : Window
     private void Update(LauncherEntry entry, bool display = true)
     {
         Entries[Rows.SelectedIndex] = entry;
+        RefreshPreview();
         ((ListBoxItem)Rows.SelectedItem).Content = Row(entry);
         if (display) Display();
     }
@@ -369,7 +391,8 @@ internal sealed partial class LauncherWindow : Window
         LiveTraySwitch.IsChecked == true, HideTaskbarSwitch.IsChecked == true,
         new AppearanceSettings((int)MenuOpacitySlider.Value, (int)BannerOpacitySlider.Value, (int)CornerSlider.Value,
             Surface: AppearanceTone.SelectedValue as string ?? "Graphite", CompactBatteries: CompactBatterySwitch.IsChecked == true,
-            BannerSeconds: (int)BannerTimeSlider.Value), new(_rules, StringComparer.OrdinalIgnoreCase), true);
+            BannerSeconds: (int)BannerTimeSlider.Value), new(_rules, StringComparer.OrdinalIgnoreCase), true,
+            CloseToTraySwitch.IsChecked == true, ReadHotkeys());
 
     private void BannerChanged(object sender, RoutedEventArgs e) { _bannerChanged = true; Status.Text = "Unsaved changes"; }
     private void RefreshQuietMode()
@@ -426,6 +449,8 @@ internal sealed partial class LauncherWindow : Window
                 _lists[0].Add(LauncherPresets.Unique(LauncherPresets.Create("Graphite Launcher", []), _lists[0]));
             Rebuild(0);
             LiveTraySwitch.IsChecked = config.LiveTrayEnabled; HideTaskbarSwitch.IsChecked = config.HideTaskbar;
+            CloseToTraySwitch.IsChecked = config.CloseToTray;
+            LoadAutomation(config.Hotkeys ?? new());
             LoadAppearance(config.Appearance ?? new());
             BannerSwitch.IsChecked = profile.NotificationBanners;
             _pendingPreset = profile; _bannerChanged = false;
@@ -441,7 +466,7 @@ internal sealed partial class LauncherWindow : Window
         catch (Exception ex) { Status.Text = ex.Message; }
     }
 
-    private void Save(object sender, RoutedEventArgs e)
+    private async void Save(object sender, RoutedEventArgs e)
     {
         try
         {
@@ -465,7 +490,22 @@ internal sealed partial class LauncherWindow : Window
                 }
             }
             var config = CurrentConfiguration();
+            if (config.Hotkeys is { Enabled: true } keys)
+            {
+                if (keys.WinE == "Custom" && (!File.Exists(keys.CustomPath) || keys.CustomPath.StartsWith(@"\\", StringComparison.Ordinal)))
+                    throw new InvalidDataException("Choose an existing local app for Win + E.");
+                if (HotkeyService.Interpreter is null) throw new InvalidOperationException("Install AutoHotkey v2 before enabling shortcuts.");
+                if (File.Exists(DesktopMigration.StartupShortcut) && !_store.Hotkeys.Enabled)
+                    throw new InvalidOperationException("Retire your old Command Palette startup script first in AutoHotkey.");
+                if (keys.WinE == "Custom" && (keys.CustomPath != _store.Hotkeys.CustomPath || !_store.Hotkeys.Enabled) &&
+                    !Confirm("Enable Win + E for this executable?\n\n" + keys.CustomPath)) return;
+            }
+            bool restart = _taskbarEnabled && !config.HideTaskbar && LauncherSession.Current is not null &&
+                Confirm("Restart Windows Explorer after restoring the taskbar? Open folder windows may close and file transfers may be interrupted. Choose No to restore the taskbar without restarting Explorer.");
             _store.Save(config, _snapshot);
+            _closeToTray = config.CloseToTray;
+            LauncherSession.Current?.SetTaskbar?.Invoke(config.HideTaskbar);
+            _taskbarEnabled = config.HideTaskbar;
             _snapshot = File.ReadAllText(_store.FilePath);
             if (_pendingPreset is not null)
             {
@@ -479,6 +519,16 @@ internal sealed partial class LauncherWindow : Window
             }
             _bannerChanged = false;
             Status.Text = "Changes applied.";
+            if (LauncherSession.Current is not null && config.Hotkeys is { } shortcuts)
+            {
+                HotkeyService.Apply(shortcuts);
+                RefreshAutomation();
+                if (HotkeyService.Error is string error) Status.Text = error;
+            }
+            if (restart)
+            {
+                await TaskbarHiderService.RestartShell();
+            }
         }
         catch (Exception ex) { Status.Text = ex.Message; }
     }

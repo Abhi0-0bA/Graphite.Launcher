@@ -21,6 +21,8 @@ internal sealed class ConfigurationStore
     private static readonly string[] DefaultNames = ["Command browser", "Windows Terminal", "Spotify", "ChatGPT", "Files"];
     internal List<LauncherEntry> Media { get; private set; } = [.. ControlPresets.Media];
     internal List<LauncherEntry> SystemInfo { get; private set; } = [.. ControlPresets.SystemInfo];
+    internal bool CloseToTray { get; private set; } = true;
+    internal HotkeySettings Hotkeys { get; private set; } = new();
     internal bool LiveTrayEnabled { get; private set; }
     internal bool HideTaskbar { get; private set; }
     internal AppearanceSettings Appearance { get; private set; } = new();
@@ -43,6 +45,8 @@ internal sealed class ConfigurationStore
                 Media = [.. ControlPresets.Media];
                 SystemInfo = [.. ControlPresets.SystemInfo];
                 LiveTrayEnabled = HideTaskbar = false;
+                CloseToTray = true;
+                Hotkeys = new();
                 Appearance = new();
                 return defaults.Launchers;
             }
@@ -71,6 +75,8 @@ internal sealed class ConfigurationStore
             SystemInfo = config.SystemInfo ?? [.. ControlPresets.SystemInfo];
             LiveTrayEnabled = config.LiveTrayEnabled;
             HideTaskbar = config.HideTaskbar;
+            CloseToTray = config.CloseToTray;
+            Hotkeys = config.Hotkeys ?? new();
             Appearance = config.Appearance ?? new();
             Senders = new(config.Senders ?? [], StringComparer.OrdinalIgnoreCase);
             EditorShortcutConfigured = config.EditorShortcutConfigured;
@@ -89,6 +95,12 @@ internal sealed class ConfigurationStore
         if (config.Senders?.Any(x => string.IsNullOrWhiteSpace(x.Key) || x.Value is null || string.IsNullOrWhiteSpace(x.Value.Name) || x.Value.MutedUntil < 0 ||
                 (x.Value.MutedUntil > DateTimeOffset.MaxValue.UtcTicks && x.Value.MutedUntil != long.MaxValue)) == true)
             throw new InvalidDataException("Invalid notification sender.");
+        if (config.Hotkeys is { } keys && (keys.WinKey is not ("Palette" or "Start") ||
+            keys.WinE is not ("Files" or "Explorer" or "Custom") || keys.CustomPath is null ||
+            (keys.WinE == "Custom" && (!Path.IsPathFullyQualified(keys.CustomPath) ||
+                !keys.CustomPath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
+                keys.CustomPath.IndexOfAny(['"', '\r', '\n']) >= 0))))
+            throw new InvalidDataException("Choose a valid local executable for Win + E.");
         ValidateList(config.Launchers, []);
         ValidateList(config.Media ?? [], ControlPresets.Media);
         ValidateList(config.SystemInfo ?? [], ControlPresets.SystemOptions);

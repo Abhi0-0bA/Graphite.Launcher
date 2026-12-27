@@ -158,6 +158,8 @@ internal sealed partial class SystemBand : IDisposable
         }
     }
 
+    internal void SetTaskbar(bool hidden) => _hider.SetEnabled(hidden);
+
     public void Dispose() { _timer.Dispose(); _hider.Dispose(); Desktop.Dispatcher.Invoke(TrayWindow.StopPersistent); }
 }
 

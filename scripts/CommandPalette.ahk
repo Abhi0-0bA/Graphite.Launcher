@@ -1,59 +1,70 @@
 #Requires AutoHotkey v2.0
 #SingleInstance Force
-
-; Win+E reuses the topmost Files window, including minimized windows.
-#e::{
-    FocusOrOpenFiles()
-    KeyWait "e"  ; Ignore key repeat while Files starts.
+; Publisher: Abhiraj Singh
+; Standalone defaults preserve the original preset. Graphite supplies typed
+; arguments, never generated source code or commands based on notification text.
+winTarget := A_Args.Length >= 1 ? A_Args[1] : "Palette"
+fileTarget := A_Args.Length >= 2 ? A_Args[2] : "Files"
+customPath := A_Args.Length >= 3 ? A_Args[3] : ""
+if A_Args.Length >= 4 {
+    owner := DllCall("OpenProcess", "UInt", 0x100000, "Int", 0, "UInt", Integer(A_Args[4]), "Ptr")
+    if !owner
+        ExitApp
+    SetTimer CheckOwner, 2000
 }
 
-FocusOrOpenFiles() {
-    for hwnd in WinGetList("ahk_exe Files.exe") {
-        try {
-            ; Ignore tool windows and owned popups, such as a file operation dialog.
-            if (WinGetExStyle(hwnd) & 0x80) || DllCall("GetWindow", "Ptr", hwnd, "UInt", 4, "Ptr")
+CheckOwner() {
+    global owner
+    if DllCall("WaitForSingleObject", "Ptr", owner, "UInt", 0) != 0x102
+        ExitApp
+}
+
+#HotIf fileTarget != "Explorer"
+#e::{
+    FocusOrOpenManager()
+    KeyWait "e"
+}
+#HotIf
+
+FocusOrOpenManager() {
+    global fileTarget, customPath
+    path := fileTarget = "Files" ? EnvGet("LOCALAPPDATA") "\Microsoft\WindowsApps\files-stable.exe" : customPath
+    target := fileTarget = "Files" ? "Files.exe" : path
+    if target != "" {
+        for hwnd in WinGetList("ahk_exe " target) {
+            try {
+                if (WinGetExStyle(hwnd) & 0x80) || DllCall("GetWindow", "Ptr", hwnd, "UInt", 4, "Ptr")
+                    continue
+                if WinGetMinMax(hwnd) = -1
+                    WinRestore hwnd
+                WinActivate hwnd
+                return
+            } catch TargetError {
                 continue
-            if WinGetMinMax(hwnd) = -1
-                WinRestore hwnd
-            WinActivate hwnd
-            return
-        } catch TargetError {
-            ; The window closed during enumeration. Try the next one.
-            continue
+            }
+        }
+        if FileExist(path) && RegExMatch(path, "i)\.exe$") {
+            try {
+                Run '"' path '"'
+                return
+            }
         }
     }
-
-    ; The execution alias is absent if Files is not installed or enabled.
-    alias := EnvGet("LOCALAPPDATA") "\Microsoft\WindowsApps\files-stable.exe"
-    if FileExist(alias) {
-        try {
-            Run '"' alias '"'
-        } catch {
-            Run A_WinDir "\explorer.exe"
-            return
-        }
-        WinWait "ahk_exe Files.exe", , 4
-        return
-    }
-
     Run A_WinDir "\explorer.exe"
 }
 
-; Mask the native Start action while preserving Windows key combinations.
+; Leave Win combinations untouched. Use the registered URI instead of
+; injecting a Space into whatever application happens to have focus.
+#HotIf winTarget = "Palette"
 *~LWin::Send "{Blind}{vkE8}"
 *~RWin::Send "{Blind}{vkE8}"
-
-; Choose the target only on a solo release. Checking the actual Command
-; Palette UI process (not PowerToys itself) also covers a missing startup.
 *~LWin Up::OpenOnSoloTap("LWin")
 *~RWin Up::OpenOnSoloTap("RWin")
+#HotIf
 
 OpenOnSoloTap(key) {
-    if (A_PriorKey != key)
+    if A_PriorKey != key
         return
-
-    ; Activate the registered protocol directly. A synthetic Space can
-    ; reach a fullscreen player when the global shortcut is unavailable.
     if ProcessExist("Microsoft.CmdPal.UI.exe") {
         try {
             Run "x-cmdpal://"

@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Diagnostics;
+using System.IO;
+using System.Threading.Tasks;
 
 namespace GraphiteLauncher.Services;
 
@@ -71,6 +74,28 @@ internal sealed partial class TaskbarHiderService : IDisposable
             if (taskbars.TryGetValue(window, out uint currentOwner) && owner == currentOwner)
                 _ = ShowWindowAsync(window, 4); // SW_SHOWNOACTIVATE; never restore another process's window.
         _hidden.Clear();
+    }
+
+    internal static void RevealLegacyTaskbar()
+    {
+        foreach (var window in NativeTaskbars().Keys)
+            if (IsWindowVisible(window) == 0) _ = ShowWindowAsync(window, 4);
+    }
+
+    internal static async Task RestartShell()
+    {
+        if (LegacyRunning()) throw new InvalidOperationException("Stop the separate taskbar helper before restarting Explorer.");
+        var shell = GetShellWindow();
+        if (shell == 0 || GetWindowThreadProcessId(shell, out var pid) == 0) return;
+        using var explorer = Process.GetProcessById((int)pid);
+        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+        if (!string.Equals(explorer.MainModule?.FileName, path, StringComparison.OrdinalIgnoreCase) ||
+            GetShellWindow() != shell) throw new InvalidOperationException("Explorer changed. Try again.");
+        // Only the shell PID, never all processes named explorer.exe.
+        explorer.Kill();
+        await explorer.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(8));
+        for (int i = 0; i < 20 && GetShellWindow() == 0; i++) await Task.Delay(150);
+        if (GetShellWindow() == 0) Process.Start(new ProcessStartInfo(path) { UseShellExecute = false })?.Dispose();
     }
 
     private static Dictionary<nint, uint> NativeTaskbars()
