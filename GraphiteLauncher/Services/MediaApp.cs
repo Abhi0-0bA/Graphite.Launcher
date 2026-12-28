@@ -45,6 +45,23 @@ internal static class MediaApp
         throw new InvalidOperationException("Windows did not expose an activatable media app.");
     }
 
+    // Some desktop sessions supply an opaque ID. Require a matching player
+    // caption as well as the executable before replacing the generic music note.
+    internal static bool SpotifyMatches(RunningWindow window, string title, string? artist) =>
+        title.Length > 0 && MediaSource.Same(Path.GetFileName(window.Path), "Spotify.exe") &&
+        window.Caption.Contains(title, StringComparison.OrdinalIgnoreCase) &&
+        (string.IsNullOrWhiteSpace(artist) || window.Caption.Contains(artist, StringComparison.OrdinalIgnoreCase));
+
+    internal static MediaSource Resolve(string id, string title, string? artist)
+    {
+        var source = new MediaSource(id, title);
+        if (title.Length == 0 || source.ExecutableName.Length > 0 || source.IsSpecificIdentity) return source;
+        foreach (var window in WindowFocus.Windows())
+            if (SpotifyMatches(window, title, artist))
+                return new(window.AppId.Contains('!') ? window.AppId : "Spotify.exe", title);
+        return source;
+    }
+
     internal static async Task<IconInfo> IconAsync(MediaSource source, string mark)
     {
         // The packaged Spotify tile has a solid green background. Use the transparent mark.

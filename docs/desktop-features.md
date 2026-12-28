@@ -1,5 +1,13 @@
 # Desktop features
 
+## Dock size
+
+Choose **Default** or **Compact** in Command Palette’s Dock settings. Graphite follows the saved size automatically across Running Applications, Media Controls and System Band. It leaves your pins, label choices and compact battery preference in place. PowerToys controls the final button dimensions, spacing and visibility of labels.
+
+Default uses a slim white bar for one open window and a split bar for multiple windows. Play and pause have more visual weight than the skip controls. Track titles can use 32 characters instead of 24. Batteries use centered artwork. The automatic clock pairs an icon with the time in Default and uses text alone in Compact. With host labels hidden it renders the time inside the icon.
+
+Use **Auto**, **Default** or **Compact** beside Dock preview to compare sizes. This selector affects only the editor. Preview percentages are illustrative. If the host settings are temporarily unreadable, Graphite keeps the last recognized size and falls back to Compact on first launch.
+
 ## Dock and tray
 
 In **General**, save **Taskbar hider** off to keep Explorer's taskbar visible across restarts. With the hider enabled, the System tray flyout's switch reveals the taskbar for five minutes. Switch it back to resume hiding early. Transfer control from a legacy helper before using this switch.

@@ -128,6 +128,12 @@
             </Border>
             <Border DockPanel.Dock="Top" Style="{StaticResource Surface}" Background="#101113" Padding="15,9" MinHeight="52">
                 <DockPanel>
+                    <ComboBox x:Name="PreviewSize" DockPanel.Dock="Right" Width="148" Margin="10,0,0,0" SelectedIndex="0"
+                              ToolTip="Preview only. Change the Dock size in Command Palette." AutomationProperties.Name="Preview size">
+                        <ComboBoxItem x:Name="AutoSizeOption" Content="Follow Dock"/>
+                        <ComboBoxItem Content="Default"/>
+                        <ComboBoxItem Content="Compact"/>
+                    </ComboBox>
                     <TextBlock Text="Dock preview" VerticalAlignment="Center" Foreground="#AEB3BC" FontSize="12" Margin="0,0,16,0"/>
                     <ScrollViewer VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Auto">
                         <StackPanel Orientation="Horizontal">
@@ -246,7 +252,7 @@
                             <WrapPanel Margin="0,10,0,0">
                                 <ComboBox x:Name="ScriptPreset" SelectedIndex="0" Width="190" AutomationProperties.Name="Script preset">
                                     <ComboBoxItem Content="Blank script"/>
-                                    <ComboBoxItem Content="Palette and Files"/>
+                                    <ComboBoxItem Content="Palette and Explorer"/>
                                     <ComboBoxItem Content="Always on top"/>
                                     <ComboBoxItem Content="Insert today's date"/>
                                 </ComboBox>

@@ -14,7 +14,7 @@ internal sealed record LauncherConfiguration(int Version, List<LauncherEntry> La
     bool RunningLabels = false);
 
 internal sealed record HotkeySettings(bool Enabled = false, string WinKey = "Palette",
-    string WinE = "Files", string CustomPath = "");
+    string WinE = "Explorer", string CustomPath = "");
 
 internal sealed record SenderRule(string Name, bool Enabled = true, bool Banner = true, bool Center = true, long MutedUntil = 0)
 {

@@ -17,7 +17,7 @@ internal static class FlyoutAppearance
     {
         var (r, g, b) = appearance.Surface switch
         {
-            "Coloured" => (32, 34, 38), "Charcoal" => (16, 16, 17), "Slate" => (32, 37, 46), _ => (29, 29, 31),
+            "Coloured" => (28, 38, 53), "Charcoal" => (16, 16, 17), "Slate" => (32, 37, 46), _ => (29, 29, 31),
         };
         if (appearance.Surface == "Custom" && appearance.CustomColor is { Length: 7 } hex &&
             int.TryParse(hex.AsSpan(1), System.Globalization.NumberStyles.HexNumber, null, out var rgb))
@@ -29,11 +29,21 @@ internal static class FlyoutAppearance
         return Color.FromArgb((byte)Math.Round((banner ? appearance.BannerOpacity : appearance.MenuOpacity) * 255d / 100),
             (byte)r, (byte)g, (byte)b);
     }
+    internal static Brush Background(AppearanceSettings appearance, bool banner = false)
+    {
+        var color = SurfaceColor(appearance, banner);
+        Brush background = appearance.Surface == "Coloured"
+            ? new LinearGradientBrush(Color.FromArgb(color.A, 32, 47, 67),
+                Color.FromArgb(color.A, 24, 29, 39), new Point(0, 0), new Point(1, 1))
+            : new SolidColorBrush(color);
+        background.Freeze();
+        return background;
+    }
+
     internal static void Style(Border surface, bool banner = false)
     {
         var appearance = Current;
-        var color = SurfaceColor(appearance, banner);
-        surface.Background = new SolidColorBrush(color);
+        surface.Background = Background(appearance, banner);
         surface.CornerRadius = new CornerRadius(appearance.CornerRadius);
     }
 }

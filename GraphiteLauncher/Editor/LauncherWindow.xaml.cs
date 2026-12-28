@@ -168,6 +168,7 @@ internal sealed partial class LauncherWindow : Window
         Catalog.ItemsSource = new[] { new RegisteredApp("Finding installed apps…", "") };
         RunningTab.IsChecked = true;
         Status.Text = "Finding installed apps…";
+        PreviewSize.SelectionChanged += (_, _) => RefreshPreview();
         Loaded += LoadCatalog;
         LoadNote();
     }
@@ -355,6 +356,7 @@ internal sealed partial class LauncherWindow : Window
         if (previous.Target != entry.Target || previous.Kind != entry.Kind || ControlPresets.Preview(previous) != ControlPresets.Preview(entry))
             ((Image)row.Children[0]).Source = strip.Source = EntryImage(entry);
         if (_tab == 0) DrawRunningPreview();
+        else RefreshPreview();
         if (display) Display();
     }
 
@@ -477,13 +479,15 @@ internal sealed partial class LauncherWindow : Window
 
     private void ResetAppearance(object sender, RoutedEventArgs e) => LoadAppearance(new());
 
+    private AppearanceSettings CurrentAppearance() => new AppearanceSettings((int)MenuOpacitySlider.Value, (int)BannerOpacitySlider.Value, (int)CornerSlider.Value,
+            Surface: AppearanceTone.SelectedValue as string ?? "Graphite", CompactBatteries: CompactBatterySwitch.IsChecked == true,
+            BannerSeconds: (int)BannerTimeSlider.Value, CustomColor: CustomColor.Text.Trim());
+
     private LauncherConfiguration CurrentConfiguration() => new(3, [.. _lists[0]], [.. _lists[1]], [.. _lists[2]],
         LiveTraySwitch.IsChecked == true, HideTaskbarSwitch.IsChecked == true,
-        new AppearanceSettings((int)MenuOpacitySlider.Value, (int)BannerOpacitySlider.Value, (int)CornerSlider.Value,
-            Surface: AppearanceTone.SelectedValue as string ?? "Graphite", CompactBatteries: CompactBatterySwitch.IsChecked == true,
-            BannerSeconds: (int)BannerTimeSlider.Value, CustomColor: CustomColor.Text.Trim()), new(_rules, StringComparer.OrdinalIgnoreCase), true,
-            CloseToTraySwitch.IsChecked == true, ReadHotkeys(), RunningSwitch.IsChecked == true,
-            RunningLabels.IsChecked == true);
+        CurrentAppearance(), new(_rules, StringComparer.OrdinalIgnoreCase), true,
+        CloseToTraySwitch.IsChecked == true, ReadHotkeys(), RunningSwitch.IsChecked == true,
+        RunningLabels.IsChecked == true);
 
     private void BannerChanged(object sender, RoutedEventArgs e) { _bannerChanged = true; Status.Text = "Unsaved changes"; }
     private void RefreshQuietMode()
@@ -587,8 +591,8 @@ internal sealed partial class LauncherWindow : Window
             {
                 if (keys.WinE == "Custom" && (!File.Exists(keys.CustomPath) || keys.CustomPath.StartsWith(@"\\", StringComparison.Ordinal)))
                     throw new InvalidDataException("Choose an existing local app for Win + E.");
-                if ((keys.WinE != "Explorer" || keys.WinKey != "Start") && HotkeyService.Interpreter is null && keys != _store.Hotkeys) throw new InvalidOperationException("Install AutoHotkey v2 before enabling shortcuts.");
-                if ((keys.WinE != "Explorer" || keys.WinKey != "Start") && File.Exists(DesktopMigration.StartupShortcut) && !_store.Hotkeys.Enabled)
+                if (HotkeyService.Interpreter is null && keys != _store.Hotkeys) throw new InvalidOperationException("Install AutoHotkey v2 before enabling shortcuts.");
+                if (File.Exists(DesktopMigration.StartupShortcut) && !_store.Hotkeys.Enabled)
                     throw new InvalidOperationException("Retire your old Command Palette startup script first in AutoHotkey.");
                 if (keys.WinE == "Custom" && (keys.CustomPath != _store.Hotkeys.CustomPath || !_store.Hotkeys.Enabled) &&
                     !Confirm("Enable Win + E for this executable?\n\n" + keys.CustomPath)) return;

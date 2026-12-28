@@ -34,6 +34,7 @@ internal sealed class RunningBand : IDisposable
     private static readonly Dictionary<(string, string, bool, bool), BitmapSource> Icons = new();
     private LauncherEntry[] _pins = [];
     private Slot[] _last = [];
+    private DockListItem[] _lastItems = [];
     private bool _enabled, _labels, _disposed;
     private int _busy, _version, _pending;
     internal WrappedDockItem Band { get; } = new([], "org.graphite.launcher.running", "Graphite Launcher: Running Applications")
@@ -103,6 +104,16 @@ internal sealed class RunningBand : IDisposable
         }
     }
 
+    internal void Resize()
+    {
+        lock (_gate)
+        {
+            if (_disposed) return;
+            _version++;
+            _timer.Change(0, PollInterval);
+        }
+    }
+
     private int PollInterval => !_enabled && _pins.Length == 0 ? Timeout.Infinite : 4000;
 
     private void UpdateSubscription()
@@ -138,13 +149,27 @@ internal sealed class RunningBand : IDisposable
                 labels = _labels;
             }
             var slots = Merge(pins, enabled || pins.Length != 0 ? WindowFocus.Windows() : [], enabled);
-            if (version == _published && slots.Length == _last.Length && slots.Zip(_last).All(pair => pair.First.Matches(pair.Second))) return;
-            var items = slots.Select(slot => Create(slot, labels)).ToArray();
+            // Most window events affect just one slot. Reuse the other commands,
+            // icons and context menus until the profile or presentation changes.
+            bool reuse = version == _published;
+            DockListItem[]? items = reuse && slots.Length == _last.Length ? null : new DockListItem[slots.Length];
+            for (int i = 0; i < slots.Length; i++)
+            {
+                if (reuse && i < _last.Length && slots[i].Matches(_last[i]))
+                {
+                    if (items != null) items[i] = _lastItems[i];
+                    continue;
+                }
+                items ??= (DockListItem[])_lastItems.Clone();
+                items[i] = Create(slots[i], labels);
+            }
+            if (items is null) return;
             lock (_gate)
             {
                 if (_disposed || version != _version) return;
                 Band.Items = items;
                 _last = slots;
+                _lastItems = items;
                 _published = version;
             }
         }
@@ -163,14 +188,17 @@ internal sealed class RunningBand : IDisposable
     private int _published = -1;
 
     // Use the saved identity even while open, so closing an app only changes the indicator.
-    internal static BitmapSource ArtworkFor(Slot slot)
+    internal static BitmapSource ArtworkFor(Slot slot, bool? defaultSize = null)
     {
+        var large = defaultSize ?? DockPresentation.Current.DefaultSize;
         var entry = slot.Pin ?? slot.Window!.Shortcut;
         if (entry.Kind == "editor" && entry.IconPath == "graphite:app")
             entry = entry with { IconPath = "Assets/Graphite/Graphite.ico" };
         var colour = GraphiteIcons.Coloured;
         var live = slot.Window != null;
-        var key = (entry.Kind + ":" + entry.Target, entry.IconPath, colour, live);
+        var identity = entry.Kind + ":" + entry.Target;
+        var variant = large && live ? (slot.Others.Length > 0 ? "group:" : "default:") : "";
+        var key = (variant + identity, entry.IconPath, colour, live);
         return Desktop.Dispatcher.Invoke(() =>
         {
             if (Icons.TryGetValue(key, out var cached)) return cached;
@@ -213,20 +241,26 @@ internal sealed class RunningBand : IDisposable
             if (live)
             {
                 // Retain the unmodified artwork if the shell cannot resolve the ID after exit.
-                Icons[(key.Item1, key.Item2, colour, false)] = image;
-                image = Highlight(image);
+                Icons[(identity, entry.IconPath, colour, false)] = image;
+                image = Highlight(image, large, slot.Others.Length > 0);
             }
             return Icons[key] = image;
         });
     }
 
-    internal static BitmapSource Highlight(BitmapSource source)
+    internal static BitmapSource Highlight(BitmapSource source, bool large = false, bool grouped = false)
     {
         var visual = new DrawingVisual();
         using (var dc = visual.RenderOpen())
         {
-            dc.DrawImage(source, new System.Windows.Rect(6, 0, 84, 84));
-            dc.DrawRoundedRectangle(Brushes.White, null, new System.Windows.Rect(30, 88, 36, 8), 4, 4);
+            dc.DrawImage(source, large ? new System.Windows.Rect(7, 1, 82, 82) : new System.Windows.Rect(6, 0, 84, 84));
+            if (large && grouped)
+            {
+                dc.DrawRoundedRectangle(Brushes.White, null, new System.Windows.Rect(29, 88, 22, 6), 3, 3);
+                dc.DrawRoundedRectangle(Brushes.White, null, new System.Windows.Rect(56, 88, 11, 6), 3, 3);
+            }
+            else if (large) dc.DrawRoundedRectangle(Brushes.White, null, new System.Windows.Rect(33, 88, 30, 6), 3, 3);
+            else dc.DrawRoundedRectangle(Brushes.White, null, new System.Windows.Rect(30, 88, 36, 8), 4, 4);
         }
         var result = new RenderTargetBitmap(96, 96, 96, 96, PixelFormats.Pbgra32);
         result.Render(visual);

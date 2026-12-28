@@ -16,6 +16,7 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
     private volatile bool _disposed;
     private readonly FileSystemWatcher? _watcher;
     private readonly Timer _reloadTimer;
+    private readonly DockSizeWatcher? _sizeWatcher;
     private readonly Lock _reloadLock = new();
     private readonly ListItem _configure;
     private readonly DockInteraction _interaction;
@@ -27,10 +28,11 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
     private readonly ICommandItem[] _commands;
     private ListItem[] _launchers = [];
 
-    public GraphiteLauncherCommandsProvider() : this(GetConfigurationPath()) { }
+    public GraphiteLauncherCommandsProvider() : this(GetConfigurationPath(), true) { }
 
-    internal GraphiteLauncherCommandsProvider(string profilePath)
+    internal GraphiteLauncherCommandsProvider(string profilePath, bool followHost = false)
     {
+        if (followHost) DockPresentation.Current = DockPresentation.Read(DockPinRepair.Settings, DockPresentation.Compact);
         _store = new ConfigurationStore(profilePath);
         _running = new RunningBand(_store);
         DisplayName = "Graphite Launcher";
@@ -50,6 +52,7 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
             _ = System.Threading.Tasks.Task.Run(() => DiscoverApps(firstRun));
         _interaction = new DockInteraction(_media);
         _reloadTimer = new Timer(_ => Reload());
+        if (followHost) _sizeWatcher = new DockSizeWatcher(ResizeDock);
         var folder = Path.GetDirectoryName(_store.FilePath)!;
         if (Directory.Exists(folder))
         {
@@ -58,6 +61,21 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
             _watcher.Created += ScheduleReload;
             _watcher.Changed += ScheduleReload;
             _watcher.EnableRaisingEvents = true;
+        }
+    }
+
+    private void ResizeDock()
+    {
+        lock (_reloadLock)
+        {
+            if (_disposed) return;
+            var next = DockPresentation.Read(DockPinRepair.Settings, DockPresentation.Current);
+            if (next == DockPresentation.Current) return;
+            DockPresentation.Current = next;
+            _running.Resize();
+            _system.Resize(_store);
+            _media.Configure(_store);
+            _ = Desktop.Dispatcher.InvokeAsync(LauncherWindow.ResizePreview);
         }
     }
 
@@ -113,10 +131,11 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
         {
             FlyoutAppearance.Apply(_store.Appearance);
             NotificationSenders.Apply(_store.Senders);
-            _launchers = _store.MainWithEditor(entries).Select(entry => BandLayout.App(entry, _store, "app")).ToArray();
+            var pins = _store.MainWithEditor(entries);
+            _launchers = pins.Select(entry => BandLayout.App(entry, _store, "app")).ToArray();
             _media.Configure(_store);
             _system.Configure(_store);
-            _running.Configure(_store.MainWithEditor(entries), _store.RunningApps, _store.RunningLabels);
+            _running.Configure(pins, _store.RunningApps, _store.RunningLabels);
             _ = Desktop.Dispatcher.InvokeAsync(() =>
             {
                 if (_disposed) return;
@@ -155,6 +174,7 @@ public partial class GraphiteLauncherCommandsProvider : CommandProvider
             HotkeyService.Stop();
             TrayWindow.CloseActive();
         });
+        _sizeWatcher?.Dispose();
         _watcher?.Dispose();
         _reloadTimer.Dispose();
         _interaction.Dispose();

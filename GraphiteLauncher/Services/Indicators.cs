@@ -9,7 +9,9 @@ internal static class Indicators
     {
         static bool Has(string? s, string value) => s?.Contains(value, StringComparison.OrdinalIgnoreCase) == true;
         var exe = MediaSource.Executable(source);
-        if (exe == "spotify.exe") return "spotify";
+        if (exe == "spotify.exe" || Has(source, "open.spotify.com") ||
+            title?.EndsWith(" | Spotify", StringComparison.OrdinalIgnoreCase) == true ||
+            title?.EndsWith(" - Spotify", StringComparison.OrdinalIgnoreCase) == true) return "spotify";
         if (Has(source, "youtube") || Has(album, "youtube") ||
             title?.EndsWith(" - YouTube", StringComparison.OrdinalIgnoreCase) == true ||
             title?.EndsWith(" - YouTube Music", StringComparison.OrdinalIgnoreCase) == true) return "youtube";

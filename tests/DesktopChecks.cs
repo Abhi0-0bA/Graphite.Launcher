@@ -18,6 +18,39 @@ namespace GraphiteLauncher;
 // Non-interactive checks. No media keys, app launches, volume changes or live profile writes.
 internal static class DesktopChecks
 {
+    private static readonly string[] NetworkGlyphs = ["wifi", "wifi-off", "ethernet", "vpn"];
+    private static void CheckColouredArtwork()
+    {
+        var prior = FlyoutAppearance.Current;
+        try
+        {
+            FlyoutAppearance.Apply(new(Surface: "Coloured"));
+            static int[] Opaque(string glyph)
+            {
+                var pixels = new int[96 * 96];
+                GraphiteIcons.Image(glyph).CopyPixels(pixels, 384, 0);
+                return pixels.Where(p => (uint)p >> 24 == 255).Distinct().ToArray();
+            }
+            foreach (var name in new[] { "tray", "bell", "battery", "battery-25", "charging-90" })
+            {
+                var tones = Opaque(name);
+                // The charging bolt has a dark contrast outline and antialiased edges.
+                if (!tones.Contains(-1) || tones.Any(p => (p & 255) != ((p >> 8) & 255) || (p & 255) != ((p >> 16) & 255)))
+                    throw new InvalidDataException("Expected white " + name);
+            }
+            if (Opaque("play").Length < 8 || Opaque("spotify") is not [unchecked((int)0xff1ed760)] ||
+                FlyoutAppearance.Background(FlyoutAppearance.Current) is not LinearGradientBrush)
+                throw new InvalidDataException("Expected blue gradient and green Spotify mark");
+            var player = new RunningWindow(1, 1, "Artist - Track", @"C:\Music\Spotify.exe", "");
+            if (!MediaApp.SpotifyMatches(player, "Track", "Artist") ||
+                MediaApp.SpotifyMatches(player, "Other", "Artist") ||
+                MediaApp.SpotifyMatches(player with { Path = "Other.exe" }, "Track", "Artist"))
+                throw new InvalidDataException("Incorrect media ownership fallback");
+            Console.WriteLine("PASS: White system icons, gradient transport, Spotify mark and player match.");
+        }
+        finally { FlyoutAppearance.Apply(prior); }
+    }
+
     internal static void CheckFeatures()
     {
         var folder = Directory.CreateTempSubdirectory("GraphiteFeatures");
@@ -34,12 +67,37 @@ internal static class DesktopChecks
                 throw new InvalidDataException("Unexpected legacy script match");
             editor.HotkeySwitch.IsChecked = true;
             editor.HotkeySwitch.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (editor.WinEPicker.SelectedValue as string != "Explorer")
+                throw new InvalidDataException("Win+E should default to Explorer");
             if (!editor.WinEPicker.IsEnabled) throw new InvalidDataException("Shortcut picker disabled");
             editor.HotkeySwitch.IsChecked = false;
             editor.HotkeySwitch.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (editor.WinEPicker.IsEnabled || editor.WinKeyPicker.IsEnabled)
                 throw new InvalidDataException("Shortcut picker still enabled");
             Console.WriteLine("PASS: Shortcut switch and unrelated script exclusion.");
+            var saved = File.ReadAllText(path);
+            var host = Path.Combine(folder.FullName, "dock-size.json");
+            File.WriteAllText(host, """{"DockSettings":{"DockSize":"Default","ShowLabels":true}}""");
+            var large = DockPresentation.Read(host, DockPresentation.Compact);
+            if (!large.DefaultSize || !large.Labels) throw new InvalidDataException("Default Dock detection");
+            File.WriteAllText(host, "{");
+            if (DockPresentation.Read(host, large) != large) throw new InvalidDataException("Transient write reset size");
+            File.WriteAllText(host, """{"DockSettings":{"DockSize":"Compact","ShowLabels":true}}""");
+            if (DockPresentation.Read(host, large) != DockPresentation.Compact) throw new InvalidDataException("Compact detection");
+            File.Delete(host);
+            editor.MediaTab.IsChecked = true;
+            var compactArt = ((Image)editor.PreviewStrip.Children[0]).Source;
+            editor.PreviewSize.SelectedIndex = 1;
+            if (((Image)editor.PreviewStrip.Children[0]).Width != 28 ||
+                ReferenceEquals(compactArt, ((Image)editor.PreviewStrip.Children[0]).Source))
+                throw new InvalidDataException("Default media preview");
+            editor.PreviewSize.SelectedIndex = 2;
+            if (!ReferenceEquals(compactArt, ((Image)editor.PreviewStrip.Children[0]).Source) ||
+                File.ReadAllText(path) != saved || DockPresentation.Current.DefaultSize)
+                throw new InvalidDataException("Compact preview restoration");
+            editor.PreviewSize.SelectedIndex = 0;
+            editor.RunningTab.IsChecked = true;
+            Console.WriteLine("PASS: Default and Compact preview round-trip with unchanged saved profile.");
             var first = editor.PreviewStrip.Children[0];
             editor.Label.Text = "Browser shortcut";
             if (!ReferenceEquals(first, editor.PreviewStrip.Children[0]))
@@ -80,6 +138,7 @@ internal static class DesktopChecks
                 throw new InvalidDataException("Missing Edge tasks");
             Console.WriteLine($"PASS: Graphite editor visible, hidden and pinned with {logo.PixelWidth}px logo.");
             editor.Close();
+            CheckColouredArtwork();
             var spotify = MediaApp.IconAsync(new("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", ""), "").GetAwaiter().GetResult();
             if (CheckFile(spotify) != CheckFile(GraphiteIcons.For("graphite:spotify")))
                 throw new InvalidDataException("Expected transparent Spotify artwork");
@@ -313,6 +372,39 @@ internal static class DesktopChecks
         layout.Battery(battery, 93);
         if (low == battery.Icon?.Dark?.Icon || battery.Icon?.Dark?.Icon != battery.Command?.Icon?.Dark?.Icon)
             throw new InvalidDataException("Battery level artwork must change with charge");
+        var fullIcon = battery.Icon?.Dark?.Icon;
+        layout.Battery(battery, 93, true);
+        if (battery.Icon?.Dark?.Icon == fullIcon) throw new InvalidDataException("Missing charging bolt");
+        layout.Battery(battery, 93, false);
+        if (battery.Icon?.Dark?.Icon != fullIcon) throw new InvalidDataException("Stale charging bolt");
+        var tooltip = ConnectedNetwork.Tooltip([new("wifi", "Home", "", ""), new("ethernet", "LAN", "", ""), new("vpn", "Work", "", "")]);
+        if (!tooltip.Contains("Wi-Fi: Home") || !tooltip.Contains("Ethernet: LAN") || !tooltip.Contains("VPN: Work") ||
+            !ConnectedNetwork.Tooltip([new("ethernet", "LAN", "", "")]).Contains("Disconnected") ||
+            ConnectedNetwork.Classify(System.Net.NetworkInformation.NetworkInterfaceType.Ethernet, "WireGuard") != "vpn" ||
+            NetworkGlyphs.Select(g => CheckFile(GraphiteIcons.For("graphite:" + g))).Distinct().Count() != 4)
+            throw new InvalidDataException("Network connection indicators");
+        var active = ConnectedNetwork.Read();
+        if (ConnectedNetwork.Tooltip(active).Split('\n').Length != active.Length + (active.Any(x => x.Glyph == "wifi") ? 0 : 1))
+            throw new InvalidDataException("Missing adapter in network tooltip");
+        Console.WriteLine($"PASS: Network tooltip and artwork, {active.Length} live connections, battery charge transitions.");
+        var wifi = BandCommand.Button("system.wifi", "Wi-Fi", "wifi", () => { });
+        var wifiEntry = ControlPresets.SystemInfo.Single(x => x.Target == "system.wifi");
+        layout.Apply([wifiEntry], store, _ => wifi);
+        layout.Wifi(wifi, false);
+        try
+        {
+            foreach (var size in new[] { new DockPresentation(true, true), DockPresentation.Compact })
+            {
+                DockPresentation.Current = size;
+                layout.Apply([wifiEntry], store, _ => wifi);
+                if (wifi.Icon?.Dark?.Icon != GraphiteIcons.Control("wifi-off").Dark.Icon)
+                    throw new InvalidDataException("Disconnected Wi-Fi lost on Dock resize");
+            }
+            layout.Wifi(wifi, true);
+            if (wifi.Icon?.Dark?.Icon != GraphiteIcons.Control("wifi").Dark.Icon)
+                throw new InvalidDataException("Wi-Fi reconnect artwork");
+        }
+        finally { DockPresentation.Current = DockPresentation.Compact; }
         layout.Apply([ControlPresets.SystemInfo[3] with { IconPath = "graphite:app" }], store, _ => battery);
         layout.Battery(battery, 15);
         if (battery.Icon?.Dark?.Icon != GraphiteIcons.For("graphite:app").Dark.Icon)
@@ -325,6 +417,21 @@ internal static class DesktopChecks
         if (string.IsNullOrEmpty(clock.Icon?.Dark?.Icon)) throw new InvalidDataException("Custom clock icon should remain available");
         layout.Apply([ControlPresets.SystemInfo[4]], store, _ => clock);
         if (!string.IsNullOrEmpty(clock.Icon?.Dark?.Icon)) throw new InvalidDataException("Automatic clock icon should clear again");
+        try
+        {
+            DockPresentation.Current = new(true, true);
+            layout.Apply([ControlPresets.SystemInfo[4]], store, _ => clock);
+            if (clock.Title != "15:02" || string.IsNullOrEmpty(clock.Icon?.Dark?.Icon))
+                throw new InvalidDataException("Default clock missing");
+            DockPresentation.Current = new(true, false);
+            layout.Apply([ControlPresets.SystemInfo[4]], store, _ => clock);
+            if (string.IsNullOrEmpty(clock.Icon?.Dark?.Icon)) throw new InvalidDataException("Icon-only clock missing");
+        }
+        finally { DockPresentation.Current = DockPresentation.Compact; }
+        layout.Apply([ControlPresets.SystemInfo[4]], store, _ => clock);
+        if (!string.IsNullOrEmpty(clock.Icon?.Dark?.Icon) || clock.Title != "15:02")
+            throw new InvalidDataException("Clock did not return to Compact");
+        Console.WriteLine("PASS: Default, icon-only and restored Compact clock.");
         Console.WriteLine("PASS: Empty Dock titles, named apps, live media, device labels and gesture hints.");
     }
 
@@ -658,6 +765,9 @@ internal static class DesktopChecks
         var emptyBanner = new NotificationBannerWindow("Example app", "Preview title", "");
         if (banner.Height >= 111 || longBanner.Height <= banner.Height || emptyBanner.Height >= banner.Height)
             throw new InvalidDataException("Notification card did not size to its content");
+        var bannerHandle = new System.Windows.Interop.WindowInteropHelper(banner).EnsureHandle();
+        if ((NotificationBannerWindow.GetWindowLongPtrW(bannerHandle, -20) & 0x40080) != 0x80)
+            throw new InvalidDataException("Banner must be a tool window excluded from Alt+Tab");
         var bannerContent = (FrameworkElement)banner.Content;
         bannerContent.Measure(new Size(352, banner.Height));
         bannerContent.Arrange(new Rect(0, 0, 352, banner.Height));

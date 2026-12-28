@@ -13,14 +13,15 @@ internal sealed record MediaSource(string Id, string Title)
 
     internal static string Executable(string source)
     {
-        var id = source.ToLowerInvariant();
-        var file = id.Replace('\\', '/').Split('/')[^1];
+        var id = source.Trim().Trim('"').ToLowerInvariant();
+        var file = id[(Math.Max(id.LastIndexOf('\\'), id.LastIndexOf('/')) + 1)..];
         if (file == "msedge.exe" || id is "msedge" or "microsoft edge" ||
             id.StartsWith("msedge.", StringComparison.Ordinal) ||
             id.StartsWith("microsoft.microsoftedge_", StringComparison.Ordinal) ||
             id.StartsWith("microsoft.microsoftedge.", StringComparison.Ordinal)) return "msedge.exe";
-        if (file == "spotify.exe" || id == "spotify" ||
-            id.StartsWith("spotifyab.spotifymusic_", StringComparison.Ordinal)) return "spotify.exe";
+        if (file == "spotify.exe" || id is "spotify" or "spotify.music" or "spotify.spotify" or
+            "spotifyab.spotifymusic" or "spotifyab.spotifymusic!spotify" or "com.spotify.client" ||
+            file.StartsWith("spotifyab.spotifymusic_", StringComparison.Ordinal)) return "spotify.exe";
         if (file == "chrome.exe" || id is "chrome" or "google chrome" ||
             id.StartsWith("chrome.", StringComparison.Ordinal)) return "chrome.exe";
         if (file == "firefox.exe" || id == "firefox" ||

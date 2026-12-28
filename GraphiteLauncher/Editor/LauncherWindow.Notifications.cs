@@ -28,8 +28,8 @@ internal sealed partial class LauncherWindow
 
     private void PreviewTheme()
     {
-        var style = CurrentConfiguration().Appearance!;
-        ThemePreview.Background = new SolidColorBrush(FlyoutAppearance.SurfaceColor(style, false));
+        var style = CurrentAppearance();
+        ThemePreview.Background = FlyoutAppearance.Background(style);
         ThemePreview.CornerRadius = new CornerRadius(style.CornerRadius);
         ThemePreview.Child.SetValue(TextBlock.ForegroundProperty, Brushes.White);
     }

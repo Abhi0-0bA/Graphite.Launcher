@@ -3,8 +3,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Net.NetworkInformation;
-using System.Net.Sockets;
 using System.Threading.Tasks;
 using GraphiteLauncher.Bands;
 using Windows.Devices.Bluetooth;
@@ -13,7 +11,6 @@ using Windows.Devices.Radios;
 using Windows.Devices.WiFi;
 using Windows.UI.Notifications;
 using Windows.UI.Notifications.Management;
-using Windows.Networking.Connectivity;
 using Windows.Security.Credentials;
 
 namespace GraphiteLauncher.Services;
@@ -141,13 +138,12 @@ internal sealed class QuickPanelData(PanelKind kind, MediaBand? media = null, Fu
     private async Task<PanelRow[]> Wifi(bool refresh)
     {
         var rows = new List<PanelRow>();
-        var profile = NetworkInformation.GetConnectionProfiles().FirstOrDefault(p => p.IsWlanConnectionProfile &&
-            p.GetNetworkConnectivityLevel() != NetworkConnectivityLevel.None) ?? NetworkInformation.GetInternetConnectionProfile();
-        string ssid = "";
-        try { ssid = profile?.WlanConnectionProfileDetails?.GetConnectedSsid() ?? ""; }
-        catch (Exception) { /* Location privacy may restrict even the active SSID. */ }
-        rows.Add(new("Connection", ssid.Length > 0 ? ssid : profile?.ProfileName ?? "Not connected",
-            profile?.GetNetworkConnectivityLevel().ToString() ?? "", "wifi"));
+        var links = ConnectedNetwork.Read();
+        var wifi = links.FirstOrDefault(link => link.Glyph == "wifi");
+        string ssid = wifi?.Ssid ?? "";
+        if (wifi is null) rows.Add(new("Connection", "Wi-Fi disconnected", "", "wifi-off"));
+        foreach (var link in links)
+            rows.Add(new("Connection", link.Name, $"{link.Kind}  {link.Detail}", link.Glyph));
 
         if (!_scanAttempted)
         {
@@ -201,12 +197,6 @@ internal sealed class QuickPanelData(PanelKind kind, MediaBand? media = null, Fu
             if (radio != null) rows.Add(RadioRow(radio, "Wi-Fi"));
         }
         catch (Exception) { /* Network details are still useful if radio access is unavailable. */ }
-        foreach (var nic in NetworkInterface.GetAllNetworkInterfaces().Where(x => x.OperationalStatus == OperationalStatus.Up &&
-            x.NetworkInterfaceType != NetworkInterfaceType.Loopback))
-        {
-            var ip = nic.GetIPProperties().UnicastAddresses.FirstOrDefault(x => x.Address.AddressFamily == AddressFamily.InterNetwork)?.Address;
-            if (ip is not null) rows.Add(new("Active adapters", nic.Name, ip + " · " + Math.Round(nic.Speed / 1e6) + " Mbps", "wifi"));
-        }
         return [.. rows];
     }
 

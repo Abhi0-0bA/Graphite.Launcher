@@ -36,6 +36,7 @@ internal sealed partial class TrayWindow : Window
         _autoStart = autoStart;
         _hider = hider;
         InitializeComponent();
+        OriginalColors.IsEnabled = Artwork.GraphiteIcons.Coloured;
         FlyoutAppearance.Style((Border)Content);
         _pauseRefresh.Tick += (_, _) => SyncPause();
         SyncPause();
@@ -107,7 +108,18 @@ internal sealed partial class TrayWindow : Window
         Status.Text = "Refreshing…";
         try
         {
-            var result = await Task.Run(TrayCatalog.Read);
+            bool white = Artwork.GraphiteIcons.Coloured && OriginalColors.IsChecked != true;
+            var result = await Task.Run(() =>
+            {
+                var snapshot = TrayCatalog.Read();
+                if (white)
+                {
+                    for (int i = 0; i < snapshot.Entries.Length; i++)
+                        if (snapshot.Entries[i].Icon is System.Windows.Media.Imaging.BitmapSource image)
+                            snapshot.Entries[i] = snapshot.Entries[i] with { Icon = ManagedTraySession.WhiteIcon(image) };
+                }
+                return snapshot;
+            });
             if (_generation != current) return;
             Display(result.Entries);
             Status.Text = result.Origin switch
@@ -170,10 +182,10 @@ internal sealed partial class TrayWindow : Window
         }
         catch (Exception) { /* Closing should not leave the Graphite window open. */ }
         LiveAction.Content = "Start experimental live tray";
-        OriginalColors.IsEnabled = false;
+        OriginalColors.IsEnabled = Artwork.GraphiteIcons.Coloured;
     }
 
-    private void ChangeColors(object sender, RoutedEventArgs e) => RefreshLive();
+    private void ChangeColors(object sender, RoutedEventArgs e) => Refresh(sender, e);
 
     private void RefreshLive()
     {

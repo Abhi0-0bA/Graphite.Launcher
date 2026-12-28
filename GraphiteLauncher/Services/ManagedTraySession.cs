@@ -18,6 +18,7 @@ internal sealed partial class ManagedTraySession : IDisposable
     private readonly TrayService _service = new();
     private readonly NotificationArea _area;
     private readonly ConditionalWeakTable<BitmapSource, BitmapSource> _monochrome = new();
+    private readonly ConditionalWeakTable<BitmapSource, BitmapSource> _white = new();
     private bool _disposed;
 
     internal ManagedTraySession()
@@ -41,7 +42,7 @@ internal sealed partial class ManagedTraySession : IDisposable
             !TrayCatalog.IsExplorerIcon(x.Path ?? ""))
         .Select(x => new TrayEntry(TrayCatalog.DisplayName(x.Path ?? "", x.Title ?? ""),
             x.Title ?? "", x.Path ?? "", originalColors || x.Icon is not BitmapSource bitmap
-                ? x.Icon : Artwork.GraphiteIcons.Coloured ? bitmap : _monochrome.GetValue(bitmap, Grayscale), Key(x)))
+                ? x.Icon : Artwork.GraphiteIcons.Coloured ? _white.GetValue(bitmap, WhiteIcon) : _monochrome.GetValue(bitmap, Grayscale), Key(x)))
         .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(x => x.Tip).ToArray();
 
     private static string Key(NotifyIcon icon) => $"{icon.HWnd}:{icon.UID}:{icon.GUID:D}";
@@ -74,7 +75,10 @@ internal sealed partial class ManagedTraySession : IDisposable
         return true; // Callback sent, not a guarantee that the app opened a menu/window.
     }
 
-    internal static BitmapSource Grayscale(BitmapSource source)
+    internal static BitmapSource Grayscale(BitmapSource source) => Tint(source, false);
+    internal static BitmapSource WhiteIcon(BitmapSource source) => Tint(source, true);
+
+    private static BitmapSource Tint(BitmapSource source, bool white)
     {
         var converted = new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
         int stride = checked(converted.PixelWidth * 4);
@@ -83,7 +87,9 @@ internal sealed partial class ManagedTraySession : IDisposable
         for (int i = 0; i < pixels.Length; i += 4)
         {
             byte gray = (byte)((pixels[i] * 11 + pixels[i + 1] * 59 + pixels[i + 2] * 30) / 100);
-            pixels[i] = pixels[i + 1] = pixels[i + 2] = gray;
+            // Keep interior detail on opaque tiles by mapping brightness to opacity.
+            if (white) pixels[i + 3] = (byte)(pixels[i + 3] * (96 + gray * 159 / 255) / 255);
+            pixels[i] = pixels[i + 1] = pixels[i + 2] = white ? (byte)255 : gray;
         }
         var image = BitmapSource.Create(converted.PixelWidth, converted.PixelHeight,
             converted.DpiX, converted.DpiY, PixelFormats.Bgra32, null, pixels, stride);

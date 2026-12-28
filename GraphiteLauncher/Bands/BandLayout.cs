@@ -19,8 +19,10 @@ internal sealed class BandLayout(WrappedDockItem band, string prefix)
     private List<(LauncherEntry Entry, ListItem Item)> _ordered = [];
     private (ListItem Item, string Value)[] _devices = [];
     private bool? _coloured;
+    private bool _large;
     private bool _compactBatteries;
     private string _batteryGlyph = "battery";
+    private string _wifiGlyph = "wifi";
     private string? _renderedBattery;
 
     internal static ListItem App(LauncherEntry entry, ConfigurationStore store, string prefix)
@@ -36,13 +38,20 @@ internal sealed class BandLayout(WrappedDockItem band, string prefix)
     {
         lock (_gate)
         {
-            if (_coloured != GraphiteIcons.Coloured)
+            if (_coloured != GraphiteIcons.Coloured || _large != DockPresentation.Current.DefaultSize)
             {
+                _large = DockPresentation.Current.DefaultSize;
+                if (_coloured != GraphiteIcons.Coloured) _liveIcons.Clear();
+                else
+                {
+                    // Keep live source artwork while resizing the transport glyphs.
+                    foreach (var pair in _settings)
+                        if (pair.Value.Target != "media.track") _liveIcons.Remove(pair.Key);
+                }
                 _coloured = GraphiteIcons.Coloured;
-                _liveIcons.Clear();
             }
             _ordered = [];
-            _compactBatteries = store.Appearance.CompactBatteries;
+            _compactBatteries = !_large && store.Appearance.CompactBatteries;
             _settings.Clear();
             foreach (var entry in entries)
             {
@@ -55,17 +64,20 @@ internal sealed class BandLayout(WrappedDockItem band, string prefix)
                 var item = find(entry.Target);
                 var command = (BandCommand)item.Command!;
                 if (!_liveIcons.ContainsKey(item))
-                    _liveIcons[item] = GraphiteIcons.For("graphite:" + command.Glyph);
+                    _liveIcons[item] = GraphiteIcons.Control(entry.Target == "system.wifi" ? _wifiGlyph : command.Glyph);
                 _values.TryAdd(item, item.Title);
                 command.Name = entry.Name;
                 _settings[item] = entry;
                 item.Icon = entry.IconPath.Length == 0 ? _liveIcons[item] : GraphiteIcons.For(entry.IconPath);
                 if (entry.Target == "system.clock")
                 {
-                    // An empty SDK icon, not an invisible 96px image. Also clear
-                    // the command icon so the host cannot fall back to it.
-                    command.Icon = entry.IconPath.Length == 0 ? new IconInfo(string.Empty) : _liveIcons[item];
-                    if (entry.IconPath.Length == 0) item.Icon = command.Icon;
+                    if (entry.IconPath.Length == 0)
+                    {
+                        var size = DockPresentation.Current;
+                        item.Icon = !size.Labels ? GraphiteIcons.Clock(DateTime.Now) :
+                            size.DefaultSize ? GraphiteIcons.For("graphite:clock") : new IconInfo(string.Empty);
+                    }
+                    command.Icon = (IconInfo)item.Icon!;
                 }
                 if (entry.Target == "system.battery")
                 {
@@ -76,7 +88,7 @@ internal sealed class BandLayout(WrappedDockItem band, string prefix)
                 var live = ControlPresets.HasValue(entry.Target);
                 item.Title = !ControlPresets.ShowsLabel(entry) ? string.Empty :
                     live ? _values[item] : entry.Name;
-                if (!live && entry.Target != "media.mute") item.Subtitle = entry.Name;
+                if (!live && entry.Target is not ("media.mute" or "system.wifi")) item.Subtitle = entry.Name;
                 _ordered.Add((entry, item));
             }
             Publish();
@@ -85,11 +97,22 @@ internal sealed class BandLayout(WrappedDockItem band, string prefix)
 
     private IconInfo BatteryArtwork(BandCommand command) => _compactBatteries ? GraphiteIcons.CompactBattery(command.Glyph) : (IconInfo)command.Icon!;
 
-    internal void Battery(ListItem item, int? percent)
+    internal void Wifi(ListItem item, bool connected)
+    {
+        string glyph = connected ? "wifi" : "wifi-off";
+        lock (_gate)
+        {
+            if (_wifiGlyph == glyph && _liveIcons.ContainsKey(item)) return;
+            Icon(item, GraphiteIcons.Control(glyph));
+            _wifiGlyph = glyph;
+        }
+    }
+
+    internal void Battery(ListItem item, int? percent, bool plugged = false)
     {
         lock (_gate)
         {
-            _batteryGlyph = GraphiteIcons.BatteryGlyph(percent);
+            _batteryGlyph = GraphiteIcons.BatteryGlyph(percent, plugged);
             RefreshBattery(item, _settings.GetValueOrDefault(item));
         }
     }

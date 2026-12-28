@@ -13,6 +13,21 @@ namespace GraphiteLauncher.Artwork;
 
 internal static class GraphiteIcons
 {
+    private static readonly Brush Mono = Frozen(new SolidColorBrush(Color.FromRgb(232, 232, 232)));
+    private static readonly Brush Spotify = Frozen(new SolidColorBrush(Color.FromRgb(30, 215, 96)));
+    private static readonly Brush OpenAi = Frozen(new SolidColorBrush(Color.FromRgb(16, 163, 127)));
+    private static readonly Brush Claude = Frozen(new SolidColorBrush(Color.FromRgb(217, 119, 87)));
+    // One continuous ramp across the 24-unit canvas, including disconnected strokes.
+    private static readonly Brush Blue = Frozen(new LinearGradientBrush(
+        Color.FromRgb(139, 228, 255), Color.FromRgb(57, 138, 255), new Point(6, 2), new Point(18, 22))
+        { MappingMode = BrushMappingMode.Absolute });
+
+    private static Brush Frozen(Brush brush)
+    {
+        brush.Freeze();
+        return brush;
+    }
+
     private static readonly ConcurrentDictionary<string, BitmapSource> Cache = new(StringComparer.Ordinal);
     internal static bool Coloured => FlyoutAppearance.Current.Surface == "Coloured";
     internal const string Prefix = "graphite:";
@@ -31,8 +46,31 @@ internal static class GraphiteIcons
     internal static BitmapSource Image(string name) => Cache.GetOrAdd((Coloured ? "color:" : "") + name,
         _ => Desktop.Dispatcher.Invoke(() => Render(name)));
 
-    internal static string BatteryGlyph(int? percent) => percent is int p
-        ? "battery-" + Math.Clamp(p, 0, 100).ToString(CultureInfo.InvariantCulture) : "battery";
+    internal static BitmapSource ControlImage(string name, bool large)
+    {
+        if (!large || name is not ("previous" or "next" or "play" or "pause" or "volume" or "muted" or "quiet"))
+            return Image(name);
+        return Cache.GetOrAdd("default:" + Coloured + name, _ => Desktop.Dispatcher.Invoke(() =>
+        {
+            var visual = new DrawingVisual();
+            using (var dc = visual.RenderOpen())
+            {
+                // Give play/pause slightly more visual weight than the adjacent skip buttons.
+                double inset = name is "play" or "pause" ? 1 : 6;
+                dc.DrawImage(Image(name), new Rect(inset, inset, 96 - inset * 2, 96 - inset * 2));
+            }
+            var image = new RenderTargetBitmap(96, 96, 96, 96, PixelFormats.Pbgra32);
+            image.Render(visual);
+            image.Freeze();
+            return image;
+        }));
+    }
+
+    internal static IconInfo Control(string name) =>
+        DockIconFile.Create(ControlImage(name, Services.DockPresentation.Current.DefaultSize));
+
+    internal static string BatteryGlyph(int? percent, bool plugged = false) => percent is int p
+        ? (plugged ? "charging-" : "battery-") + Math.Clamp(p, 0, 100).ToString(CultureInfo.InvariantCulture) : "battery";
 
     internal static IconInfo Clock(DateTime local) =>
         DockIconFile.Create(Desktop.Dispatcher.Invoke(() => Render("digital-clock", local)), "\uE823");
@@ -60,14 +98,17 @@ internal static class GraphiteIcons
     internal static BitmapSource Render(string name, DateTime time = default)
     {
         var visual = new DrawingVisual();
-        var ink = new SolidColorBrush(!Coloured ? Color.FromRgb(232, 232, 232) : name switch
+        Brush ink = !Coloured ? Mono : name switch
         {
-            "spotify" => Color.FromRgb(30, 215, 96),
-            "openai" => Color.FromRgb(16, 163, 127),
-            "claude" => Color.FromRgb(217, 119, 87),
-            "youtube" => Color.FromRgb(255, 0, 51),
-            _ => Color.FromRgb(96, 205, 255)
-        });
+            "tray" or "bell" or "battery" => Brushes.White,
+            _ when name.StartsWith("battery-", StringComparison.Ordinal) ||
+                name.StartsWith("charging-", StringComparison.Ordinal) => Brushes.White,
+            "spotify" => Spotify,
+            "openai" => OpenAi,
+            "claude" => Claude,
+            "youtube" => Brushes.Red,
+            _ => Blue
+        };
         var pen = new Pen(ink, 1.95) { StartLineCap = PenLineCap.Round,
             EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
         using (var dc = visual.RenderOpen())
@@ -76,13 +117,20 @@ internal static class GraphiteIcons
             void Draw(string path, bool fill = false) =>
                 dc.DrawGeometry(fill ? ink : null, fill ? null : pen, Geometry.Parse(path));
             var mark = BrandPaths.Get(name);
-            if (name.StartsWith("battery-", StringComparison.Ordinal) &&
-                int.TryParse(name.AsSpan(8), NumberStyles.None, CultureInfo.InvariantCulture, out int charge))
+            bool charging = name.StartsWith("charging-", StringComparison.Ordinal);
+            if ((charging || name.StartsWith("battery-", StringComparison.Ordinal)) &&
+                int.TryParse(name.AsSpan(charging ? 9 : 8), NumberStyles.None, CultureInfo.InvariantCulture, out int charge))
             {
                 dc.DrawRoundedRectangle(null, new Pen(ink, 1.5), new Rect(1.1, 5.8, 19, 12.4), 3, 3);
                 Draw("M22.6 10.5V13.5");
                 if (charge > 0)
                     dc.DrawRoundedRectangle(ink, null, new Rect(3, 7.7, Math.Max(1, 15.2 * charge / 100), 8.6), 1.3, 1.3);
+                if (charging)
+                {
+                    var bolt = Geometry.Parse("M13.8 2L5.8 13H10.6L8.4 22L16.8 10.5H12Z");
+                    dc.DrawGeometry(null, new Pen(Brushes.Black, 2.2) { LineJoin = PenLineJoin.Round }, bolt);
+                    dc.DrawGeometry(ink, null, bolt);
+                }
             }
             else if (mark is not null)
             {
@@ -135,6 +183,12 @@ internal static class GraphiteIcons
                     break;
                 case "music": Draw("M9 17V6L20 4V15M9 9L20 7M9 17A3.2 2.6 0 1 1 8.99 16.9M20 15A3.2 2.6 0 1 1 19.99 14.9"); break;
                 case "tray": Draw("M5 8.5L12 15.5L19 8.5"); break;
+                case "wifi-off":
+                    Draw("M2 3L22 21M2 8Q3 7 4 6.7M9 4.2Q16 3 22 8M5.5 12Q7 10.8 8.5 10.2M15 9.9Q17 10.5 18.5 12M9 15.7Q10 14.7 12 14.5");
+                    dc.DrawEllipse(ink, null, new Point(12, 19), 1.4, 1.4); break;
+                case "network": dc.DrawEllipse(null, pen, new Point(12, 12), 10, 10); Draw("M2 12H22M12 2Q3 12 12 22Q21 12 12 2"); break;
+                case "ethernet": Draw("M3 5H21V16H16V19H8V16H3ZM7 9V12M12 9V12M17 9V12"); break;
+                case "vpn": Draw("M12 2L21 6V11Q21 18 12 22Q3 18 3 11V6ZM8 12L11 15L16 9"); break;
                 case "wifi": Draw("M2 8Q12 0 22 8M5.5 12Q12 6.6 18.5 12M9 15.7Q12 13 15 15.7"); dc.DrawEllipse(ink, null, new Point(12, 19), 1.4, 1.4); break;
                 case "bluetooth": Draw("M6 7L17.5 16.5L12 21V3L17.5 7.5L6 17"); break;
                 case "mouse": dc.DrawRoundedRectangle(null, pen, new Rect(5, 2, 14, 20), 7, 7); Draw("M12 6V9"); break;

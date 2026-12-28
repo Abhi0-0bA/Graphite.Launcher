@@ -35,7 +35,8 @@ internal sealed partial class SystemBand : IDisposable
     private int _busy;
     private int _minute = -1;
     private int _updating;
-    private int _systemDirty = 1;
+    private const int Power = 1, Network = 2;
+    private int _systemDirty = Power | Network;
     private volatile bool _disposed;
     private long _nextSystem;
     private long _nextDevices;
@@ -56,6 +57,7 @@ internal sealed partial class SystemBand : IDisposable
         _timer = new Timer(_ => Update(), null, 400, 3000);
         try { PowerManager.RemainingChargePercentChanged += OnPowerChanged; } catch (Exception) { }
         try { PowerManager.BatteryStatusChanged += OnPowerChanged; } catch (Exception) { }
+        try { PowerManager.PowerSupplyStatusChanged += OnPowerChanged; } catch (Exception) { }
         try { NetworkInformation.NetworkStatusChanged += OnNetworkChanged; } catch (Exception) { }
     }
 
@@ -66,16 +68,31 @@ internal sealed partial class SystemBand : IDisposable
         if (!store.LiveTrayEnabled) _ = Desktop.Dispatcher.InvokeAsync(TrayWindow.StopPersistent);
         _hider.SetEnabled(store.HideTaskbar);
         _showDevices = store.SystemInfo.Any(item => item.Target == "system.devices");
+        Resize(store);
+    }
+
+    internal void Resize(ConfigurationStore store)
+    {
+        _minute = -1;
         _layout.Apply(store.SystemInfo, store, target => target switch
         {
             "system.wifi" => _wifi, "system.bluetooth" => _bluetooth, "system.devices" => _devices,
             "system.battery" => _battery, "system.clock" => _clock, "system.notifications" => _notifications,
             "system.tray" => _tray, _ => throw new ArgumentException(target),
         });
+        RequestRefresh();
     }
 
-    private void OnPowerChanged(object? sender, object args) => Interlocked.Exchange(ref _systemDirty, 1);
-    private void OnNetworkChanged(object sender) => Interlocked.Exchange(ref _systemDirty, 1);
+    private void OnPowerChanged(object? sender, object args) => RequestRefresh(Power);
+    private void OnNetworkChanged(object sender) => RequestRefresh(Network);
+
+    private void RequestRefresh(int changes = Power | Network)
+    {
+        if (_disposed) return;
+        Interlocked.Or(ref _systemDirty, changes);
+        try { _timer.Change(80, 3000); }
+        catch (ObjectDisposedException) { }
+    }
 
     private static void Subtitle(ListItem item, string value)
     {
@@ -98,14 +115,20 @@ internal sealed partial class SystemBand : IDisposable
             if (minute != _minute)
             {
                 _layout.Value(_clock, now.ToString("HH:mm", CultureInfo.InvariantCulture));
+                if (!DockPresentation.Current.Labels) _layout.Icon(_clock, GraphiteIcons.Clock(now));
                 _clock.Subtitle = now.ToString("f", CultureInfo.CurrentCulture);
                 _minute = minute;
             }
         }
         catch (Exception) { }
-        if (Interlocked.Exchange(ref _systemDirty, 0) != 0 || Environment.TickCount64 >= _nextSystem)
+        var changes = Interlocked.Exchange(ref _systemDirty, 0);
+        if (Environment.TickCount64 >= _nextSystem)
         {
             _nextSystem = Environment.TickCount64 + 15000;
+            changes |= Power | Network;
+        }
+        if ((changes & Power) != 0)
+        {
             try
             {
                 var percent = PowerManager.RemainingChargePercent;
@@ -114,15 +137,20 @@ internal sealed partial class SystemBand : IDisposable
                 if (batteryStatus == BatteryStatus.Discharging)
                     BatteryEstimate.Format(false, default, null, null, percent, Environment.TickCount64);
                 else BatteryEstimate.Format(true, default, null, null, percent, Environment.TickCount64);
-                _layout.Battery(_battery, batteryStatus == BatteryStatus.NotPresent ? null : percent);
+                bool plugged = batteryStatus == BatteryStatus.Charging || PowerManager.PowerSupplyStatus != PowerSupplyStatus.NotPresent;
+                _layout.Battery(_battery, batteryStatus == BatteryStatus.NotPresent ? null : percent, plugged);
                 _layout.Value(_battery, batteryStatus == BatteryStatus.NotPresent ? "AC" : $"{percent}%");
-                Subtitle(_battery, batteryStatus.ToString());
+                Subtitle(_battery, plugged && batteryStatus == BatteryStatus.Idle ? "Plugged in" : batteryStatus.ToString());
             }
             catch (Exception) { _layout.Value(_battery, "—"); }
+        }
+        if ((changes & Network) != 0)
+        {
             try
             {
-                var profile = NetworkInformation.GetInternetConnectionProfile();
-                Subtitle(_wifi, profile?.IsWlanConnectionProfile == true ? "Wi-Fi connected" : "Available networks");
+                var links = ConnectedNetwork.Read();
+                _layout.Wifi(_wifi, links.Any(link => link.Glyph == "wifi"));
+                Subtitle(_wifi, ConnectedNetwork.Tooltip(links));
             }
             catch (Exception) { Subtitle(_wifi, "Available networks"); }
         }
@@ -205,6 +233,7 @@ internal sealed partial class SystemBand : IDisposable
         _timer.Dispose();
         try { PowerManager.RemainingChargePercentChanged -= OnPowerChanged; } catch (Exception) { }
         try { PowerManager.BatteryStatusChanged -= OnPowerChanged; } catch (Exception) { }
+        try { PowerManager.PowerSupplyStatusChanged -= OnPowerChanged; } catch (Exception) { }
         try { NetworkInformation.NetworkStatusChanged -= OnNetworkChanged; } catch (Exception) { }
         _hider.Dispose();
         Desktop.Dispatcher.Invoke(TrayWindow.StopPersistent);

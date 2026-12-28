@@ -24,8 +24,12 @@ internal sealed partial class TaskbarHiderService : IDisposable
 
     internal static bool LegacyRunning()
     {
-        try { using var request = EventWaitHandle.OpenExisting(LegacyToggle); return true; }
-        catch (WaitHandleCannotBeOpenedException) { return false; }
+        try
+        {
+            if (!EventWaitHandle.TryOpenExisting(LegacyToggle, out var request)) return false;
+            request.Dispose();
+            return true;
+        }
         catch (UnauthorizedAccessException) { return true; }
     }
 
@@ -63,7 +67,7 @@ internal sealed partial class TaskbarHiderService : IDisposable
         lock (_gate)
         {
             if (_disposed || !_enabled) return;
-            if (LegacyRunning() || _pauseUntil > Environment.TickCount64) { Restore(); return; }
+            if (_pauseUntil > Environment.TickCount64 || LegacyRunning()) { Restore(); return; }
             var taskbars = NativeTaskbars();
             foreach (var (window, owner) in taskbars)
             {
@@ -75,6 +79,7 @@ internal sealed partial class TaskbarHiderService : IDisposable
 
     private void Restore()
     {
+        if (_hidden.Count == 0) return;
         var taskbars = NativeTaskbars();
         foreach (var (window, owner) in _hidden)
             if (taskbars.TryGetValue(window, out uint currentOwner) && owner == currentOwner)

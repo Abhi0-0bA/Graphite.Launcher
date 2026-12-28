@@ -33,7 +33,9 @@ internal sealed partial class MediaBand : IDisposable
     private readonly Timer _recheck;
     private int _rechecks;
     private bool? _playing;
-    private string _source = "";
+    private (string Id, string Mark, bool Colour)? _source;
+    private (string Id, string Title, string? Artist, string? Album, int Limit)? _lastMetadata;
+    private long _nextVolume;
     private MediaSource? _playback;
     private string _volumeIcon = "volume";
     internal WrappedDockItem Band { get; }
@@ -53,17 +55,24 @@ internal sealed partial class MediaBand : IDisposable
     }
 
     private bool? _colourMode;
+    private bool _large;
     internal void Configure(ConfigurationStore store)
     {
         _layout.Apply(store.Media, store, target => target switch
-    {
-        "media.previous" => _previous, "media.next" => _next, "media.mute" => _volume,
-        "media.track" => _track, "media.toggle" => _toggle, _ => throw new ArgumentException(target),
+        {
+            "media.previous" => _previous, "media.next" => _next, "media.mute" => _volume,
+            "media.track" => _track, "media.toggle" => _toggle, _ => throw new ArgumentException(target),
         });
-        if (_colourMode == GraphiteIcons.Coloured) return;
+        if (_colourMode == GraphiteIcons.Coloured && _large == DockPresentation.Current.DefaultSize) return;
+        _large = DockPresentation.Current.DefaultSize;
         _colourMode = GraphiteIcons.Coloured;
-        _layout.Icon(_volume, GraphiteIcons.For("graphite:" + _volumeIcon));
-        _layout.Icon(_toggle, GraphiteIcons.For(_playing == true ? "graphite:pause" : "graphite:play"));
+        lock (_playbackLock)
+        {
+            _source = null;
+            _lastMetadata = null;
+        }
+        _layout.Icon(_volume, GraphiteIcons.Control(_volumeIcon));
+        _layout.Icon(_toggle, GraphiteIcons.Control(_playing == true ? "pause" : "play"));
         Volatile.Write(ref _metadataDirty, 1);
     }
 
@@ -74,7 +83,7 @@ internal sealed partial class MediaBand : IDisposable
             var audio = AudioEndpoint.Read(toggle, delta);
             if (_volumeIcon != audio.Glyph)
             {
-                _layout.Icon(_volume, GraphiteIcons.For("graphite:" + audio.Glyph));
+                _layout.Icon(_volume, GraphiteIcons.Control(audio.Glyph));
                 _volumeIcon = audio.Glyph;
             }
             var subtitle = $"{DockInteraction.VolumeHint} · {(audio.Muted ? "Muted" : audio.Percent + "%")}";
@@ -171,6 +180,7 @@ internal sealed partial class MediaBand : IDisposable
                     _observed.MediaPropertiesChanged -= MetadataChanged;
                 }
                 _observed = session;
+                _lastMetadata = null;
                 Volatile.Write(ref _metadataDirty, 1);
                 if (_observed is not null)
                 {
@@ -196,7 +206,7 @@ internal sealed partial class MediaBand : IDisposable
             if (_disposed || session != _observed) return;
             var playing = IsPlaying(session?.GetPlaybackInfo()?.PlaybackStatus, _playing);
             if (_playing == playing) return;
-            _layout.Icon(_toggle, GraphiteIcons.For(playing ? "graphite:pause" : "graphite:play"));
+            _layout.Icon(_toggle, GraphiteIcons.Control(playing ? "pause" : "play"));
             _playing = playing;
         }
     }
@@ -210,8 +220,13 @@ internal sealed partial class MediaBand : IDisposable
         }
         try
         {
-            try { Adjust(); }
-            catch (Exception) { _volume.Subtitle = $"{DockInteraction.VolumeHint} · No output"; }
+            // Metadata bursts should not reopen the Core Audio endpoint.
+            if (Environment.TickCount64 >= _nextVolume)
+            {
+                _nextVolume = Environment.TickCount64 + 1000;
+                try { Adjust(); }
+                catch (Exception) { _volume.Subtitle = $"{DockInteraction.VolumeHint} \u00b7 No output"; }
+            }
             if (_manager is null)
             {
                 var manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
@@ -240,24 +255,38 @@ internal sealed partial class MediaBand : IDisposable
             lock (_playbackLock) { if (_disposed || session != _observed) return; }
             var title = string.IsNullOrWhiteSpace(metadata?.Title) ? "No media" : metadata.Title;
             var id = session?.SourceAppUserModelId ?? "";
-            var source = new MediaSource(id, metadata?.Title ?? "");
-            var mark = Indicators.Media(id, title, metadata?.AlbumTitle);
+            var limit = DockPresentation.Current.TrackLimit;
+            var key = (id, title, metadata?.Artist, metadata?.AlbumTitle, limit);
+            lock (_playbackLock)
+            {
+                if (_lastMetadata == key && _source?.Colour == GraphiteIcons.Coloured) return;
+            }
+            var source = MediaApp.Resolve(id, metadata?.Title ?? "", metadata?.Artist);
+            var mark = Indicators.Media(source.Id, title, metadata?.AlbumTitle);
+            var artKey = (source.Id, mark, GraphiteIcons.Coloured);
             lock (_playbackLock)
             {
                 if (_disposed || session != _observed) return;
-                var subtitle = string.IsNullOrWhiteSpace(metadata?.Artist) ? title : $"{title} — {metadata.Artist}";
+                var subtitle = string.IsNullOrWhiteSpace(metadata?.Artist) ? title : $"{title} - {metadata.Artist}";
                 if (_track.Subtitle != subtitle) _track.Subtitle = subtitle;
-                var indices = StringInfo.ParseCombiningCharacters(title);
-                _layout.Value(_track, indices.Length > 24 ? title[..indices[23]] + "…" : title);
-                Volatile.Write(ref _playback, id.Length == 0 ? null : source);
+                var display = title;
+                if (title.Length > limit)
+                {
+                    var indices = StringInfo.ParseCombiningCharacters(title);
+                    if (indices.Length > limit) display = title[..indices[limit - 1]] + "\u2026";
+                }
+                _layout.Value(_track, display);
+                Volatile.Write(ref _playback, source.Id.Length == 0 ? null : source);
+                _lastMetadata = key;
+                if (_source == artKey) return;
             }
-            if (_source != id + "|" + mark + GraphiteIcons.Coloured)
+            var artwork = await MediaApp.IconAsync(source, mark);
+            lock (_playbackLock)
             {
-                var artwork = await MediaApp.IconAsync(source, mark);
-                lock (_playbackLock) { if (_disposed || session != _observed) return; }
-                _layout.Icon(_track, artwork);
-                _source = id + "|" + mark + GraphiteIcons.Coloured;
+                if (_disposed || session != _observed || _lastMetadata != key || artKey.Coloured != GraphiteIcons.Coloured) return;
+                _source = artKey;
             }
+            _layout.Icon(_track, artwork);
         }
         catch (Exception)
         {
@@ -271,17 +300,15 @@ internal sealed partial class MediaBand : IDisposable
                 }
                 _manager = null;
                 _observed = null;
+                _lastMetadata = null;
+                _source = null;
                 Volatile.Write(ref _metadataDirty, 1);
                 UpdatePlayback(null);
             }
             Volatile.Write(ref _playback, null);
             _track.Subtitle = "Media unavailable";
             _layout.Value(_track, _track.Subtitle);
-            if (_source.Length != 0)
-            {
-                _layout.Icon(_track, GraphiteIcons.For("graphite:music"));
-                _source = "";
-            }
+            _layout.Icon(_track, GraphiteIcons.For("graphite:music"));
         }
         finally
         {

@@ -137,7 +137,7 @@ internal sealed partial class QuickPanelWindow : Window
         bool changed = !_rendered.Select(Signature).SequenceEqual(rows.Select(Signature));
         _rows = rows;
         if (_kind == PanelKind.Battery && rows.FirstOrDefault()?.Battery is { } power)
-            HeaderIcon.Source = GraphiteIcons.Image(GraphiteIcons.BatteryGlyph(power.Percent));
+            HeaderIcon.Source = GraphiteIcons.Image(GraphiteIcons.BatteryGlyph(power.Percent, power.Plugged));
         ClearAll.Visibility = _kind == PanelKind.Notifications && rows.Any(r => r.Action is not null && r.Key.Length > 0)
             ? Visibility.Visible : Visibility.Collapsed;
         if (_kind == PanelKind.Mixer)

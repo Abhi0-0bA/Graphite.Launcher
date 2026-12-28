@@ -25,13 +25,13 @@ internal sealed partial class LauncherWindow
     }
 
     private HotkeySettings ReadHotkeys() => new(HotkeySwitch.IsChecked == true,
-        WinKeyPicker.SelectedValue as string ?? "Palette", WinEPicker.SelectedValue as string ?? "Files", ManagerPath.Text);
+        WinKeyPicker.SelectedValue as string ?? "Palette", WinEPicker.SelectedValue as string ?? "Explorer", ManagerPath.Text);
 
     private void KeysChanged(object sender, SelectionChangedEventArgs e)
     {
         if (ManagerPicker is null) return;
         ManagerPicker.Visibility = WinEPicker.SelectedValue as string == "Custom" ? Visibility.Visible : Visibility.Collapsed;
-        if (IsLoaded) Status.Text = "Unsaved changes";
+        if (IsLoaded) { _shortcutChanged = true; Status.Text = "Unsaved changes"; }
     }
 
     private bool _shortcutChanged;
@@ -57,7 +57,6 @@ internal sealed partial class LauncherWindow
         HotkeyStatus.Text = HotkeyService.Error ?? (HotkeyService.Running ? "Graphite shortcut script is running."
             : !_store.Hotkeys.Enabled ? "Graphite shortcut script is off."
             : !installed ? "Install AutoHotkey v2 to use shortcuts."
-            : _store.Hotkeys is { WinKey: "Start", WinE: "Explorer" } ? "Using Windows defaults. No script needed."
             : "Graphite shortcut script is stopped.");
         if (DesktopMigration.OriginalWindow() != 0)
             HotkeyStatus.Text += " Original Command Palette.ahk is running separately. Save here to stop it.";
@@ -159,8 +158,19 @@ internal sealed partial class LauncherWindow
 
     private void RepairPins(object sender, RoutedEventArgs e) => ConfirmDockRepair();
 
+    internal static void ResizePreview() => _active?.RefreshPreview();
+
+    private DockPresentation PreviewLayout => PreviewSize.SelectedIndex switch
+    {
+        1 => DockPresentation.Current with { DefaultSize = true },
+        2 => DockPresentation.Current with { DefaultSize = false },
+        _ => DockPresentation.Current
+    };
+
     private void RefreshPreview()
     {
+        AutoSizeOption.Content = DockPresentation.Current.DefaultSize ? "Auto (Default)" : "Auto (Compact)";
+        var layout = PreviewLayout;
         var images = PreviewStrip.Children;
         if (images.Count > Entries.Count) images.RemoveRange(Entries.Count, images.Count - Entries.Count);
         for (int i = 0; i < Entries.Count; i++)
@@ -168,10 +178,17 @@ internal sealed partial class LauncherWindow
             if (images.Count == i)
                 images.Add(new Image { Width = 21, Height = 21, Margin = new Thickness(8, 1, 8, 1) });
             var image = (Image)images[i];
-            image.Source = EntryImage(Entries[i]);
+            image.Width = image.Height = layout.PreviewPixels;
+            var gap = layout.DefaultSize ? 10 : 8;
+            image.Margin = new Thickness(gap, 1, gap, 1);
+            var entry = Entries[i];
+            image.Source = entry.Kind == "control" && entry.IconPath.Length == 0
+                ? Artwork.GraphiteIcons.ControlImage(ControlPresets.Preview(entry)[Artwork.GraphiteIcons.Prefix.Length..], layout.DefaultSize)
+                : EntryImage(entry);
             image.ToolTip = Entries[i].Name;
         }
-        PreviewStrip.Visibility = _tab == 0 ? Visibility.Collapsed : Visibility.Visible;
-        DrawRunningPreview();
+        PreviewStrip.Visibility = Visibility.Collapsed;
+        if (_tab == 0) DrawRunningPreview();
+        else DrawControlPreview();
     }
 }

@@ -126,6 +126,11 @@ Check(migrated.Launchers[1] == new LauncherEntry("spotify", "Music", "appId", "m
 Check(Indicators.Media("Chrome", "Track - YouTube", "") == "youtube" &&
       Indicators.Media("Chrome", "Track", "") == "googlechrome" &&
       Indicators.Media("Spotify", "Track", "") == "spotify", "Media source identification respects available metadata");
+Check(Indicators.Media("SpotifyAB.SpotifyMusic", "Track", "") == "spotify" &&
+      Indicators.Media("Spotify.Spotify", "Track", "") == "spotify" &&
+      Indicators.Media("MSEdge", "Track | Spotify", "") == "spotify" &&
+      Indicators.Media("Other", "Spotify playlist", "") != "spotify" &&
+      MediaSource.Executable("SpotifyHelper.exe") == "", "Spotify aliases, browser playback and unrelated sources");
 var edgeMedia = new MediaSource("MSEdge", "Video title");
 const string edgePath = @"C:\Program Files\Microsoft\Edge\Application\msedge.exe";
 Check(edgeMedia.ExecutableName == "msedge.exe" && edgeMedia.IsBrowserApp &&

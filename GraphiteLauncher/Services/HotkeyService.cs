@@ -33,7 +33,7 @@ internal static class HotkeyService
         if (_current == settings && Running) return;
         Stop();
         if (Error != null) return;
-        if (!settings.Enabled || (settings.WinE == "Explorer" && settings.WinKey == "Start")) return;
+        if (!settings.Enabled) return;
         try
         {
             if (DesktopMigration.OriginalWindow() != 0)

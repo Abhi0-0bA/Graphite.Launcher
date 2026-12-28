@@ -87,7 +87,11 @@ internal sealed partial class NotificationBannerWindow : Window
         SourceInitialized += (_, _) =>
         {
             // A banner never steals focus merely by appearing.
-            ((HwndSource)PresentationSource.FromVisual(this)).AddHook(PreventActivation);
+            var handle = new WindowInteropHelper(this).Handle;
+            HwndSource.FromHwnd(handle)?.AddHook(PreventActivation);
+            // Exclude only the transient banner from Alt+Tab before its first show.
+            var style = GetWindowLongPtrW(handle, -20);
+            SetWindowLongPtrW(handle, -20, (style | 0x80) & ~0x40000); // TOOLWINDOW, no APPWINDOW
         };
         PopupMotion.Enter(this, banner: true);
         _expiry.Tick += (_, _) => CheckPointer();
@@ -100,6 +104,9 @@ internal sealed partial class NotificationBannerWindow : Window
         };
         Closed += (_, _) => _expiry.Stop();
     }
+
+    [LibraryImport("user32")] internal static partial nint GetWindowLongPtrW(nint hwnd, int index);
+    [LibraryImport("user32")] private static partial nint SetWindowLongPtrW(nint hwnd, int index, nint value);
 
     private static nint PreventActivation(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
     {

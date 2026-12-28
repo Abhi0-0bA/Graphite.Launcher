@@ -40,7 +40,7 @@ internal sealed class BatterySummaryView : StackPanel
         var state = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) };
         var chip = new StackPanel { Orientation = Orientation.Horizontal };
         chip.Children.Add(new Image { Width = 17, Height = 17, Margin = new Thickness(0, 0, 7, 0),
-            Source = GraphiteIcons.Image(GraphiteIcons.BatteryGlyph(battery.Percent)) });
+            Source = GraphiteIcons.Image(GraphiteIcons.BatteryGlyph(battery.Percent, battery.Plugged)) });
         chip.Children.Add(new TextBlock { Text = battery.Status, FontSize = 13, FontWeight = FontWeights.Medium });
         state.Children.Add(new Border { Child = chip, CornerRadius = new CornerRadius(14), HorizontalAlignment = HorizontalAlignment.Left,
             Background = Tone("#18FFFFFF"), Padding = new Thickness(10, 5, 10, 5) });

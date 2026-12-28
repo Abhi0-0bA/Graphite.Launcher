@@ -1,10 +1,10 @@
 #Requires AutoHotkey v2.0
 #SingleInstance Force
 ; Publisher: Abhiraj Singh
-; Standalone defaults preserve the original preset. Graphite supplies typed
+; Standalone defaults use Windows Explorer. Graphite supplies typed
 ; arguments, never generated source code or commands based on notification text.
 winTarget := A_Args.Length >= 1 ? A_Args[1] : "Palette"
-fileTarget := A_Args.Length >= 2 ? A_Args[2] : "Files"
+fileTarget := A_Args.Length >= 2 ? A_Args[2] : "Explorer"
 customPath := A_Args.Length >= 3 ? A_Args[3] : ""
 managerPresses := 0
 if A_Args.Length >= 4 {
@@ -20,20 +20,23 @@ CheckOwner() {
         ExitApp
 }
 
-#HotIf fileTarget != "Explorer"
-#e::{
+; Handle Explorer explicitly even if the previous manager broke native Win+E.
+$#e::{
     global managerPresses
     managerPresses += 1
-    FocusOrOpenManager()
-    KeyWait "e"
+    try {
+        FocusOrOpenManager()
+    } finally {
+        KeyWait "e"
+    }
 }
-#HotIf
 
 FocusOrOpenManager() {
     global fileTarget, customPath
-    path := fileTarget = "Files" ? EnvGet("LOCALAPPDATA") "\Microsoft\WindowsApps\files-stable.exe" : customPath
+    path := fileTarget = "Files" ? EnvGet("LOCALAPPDATA") "\Microsoft\WindowsApps\files-stable.exe"
+        : fileTarget = "Custom" ? customPath : ""
     target := fileTarget = "Files" ? "Files.exe" : path
-    if target != "" {
+    if path != "" && FileExist(path) && RegExMatch(path, "i)\.exe$") {
         for hwnd in WinGetList("ahk_exe " target) {
             try {
                 if (WinGetExStyle(hwnd) & 0x80) || DllCall("GetWindow", "Ptr", hwnd, "UInt", 4, "Ptr")
@@ -44,14 +47,34 @@ FocusOrOpenManager() {
                 continue
             }
         }
-        if FileExist(path) && RegExMatch(path, "i)\.exe$") {
-            try {
-                Run '"' path '"'
-                return
-            }
+        try {
+            Run '"' path '"'
+            return
         }
     }
-    Run A_WinDir "\explorer.exe"
+    FocusOrOpenExplorer()
+}
+
+FocusOrOpenExplorer() {
+    ; Explorer also owns the desktop and taskbar. Only consider folder windows,
+    ; in front-to-back order, including minimized windows on this desktop.
+    for hwnd in WinGetList("ahk_exe explorer.exe") {
+        try {
+            cls := WinGetClass(hwnd)
+            if cls != "CabinetWClass" && cls != "ExploreWClass"
+                continue
+            cloaked := 0
+            if DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", hwnd, "UInt", 14, "UInt*", &cloaked, "UInt", 4, "Int") = 0 && cloaked
+                continue
+            FocusWindow(hwnd)
+            return
+        } catch TargetError {
+            continue
+        }
+    }
+    Run '"' A_WinDir '\explorer.exe"'
+    ; Keep this hotkey busy while Explorer creates its first window.
+    WinWait "ahk_class CabinetWClass ahk_exe explorer.exe", , 2
 }
 
 ; Leave Win combinations untouched. Use the registered URI instead of

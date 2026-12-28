@@ -18,6 +18,13 @@ $options = @('build', (Join-Path $project 'GraphiteLauncher.csproj'), '-c', 'Rel
     "-p:Platform=$platform", '-r', "win-$arch", '-p:UseSharedCompilation=false', '-p:GraphiteStoreBuild=true', '-p:GenerateAppxPackageOnBuild=true',
     '-p:AppxPackageSigningEnabled=false', '-p:AppxBundle=Never', '-p:UapAppxPackageBuildMode=SideloadOnly')
 if ($NoRestore) { $options += '--no-restore' }
+# A plain dotnet shell may not inherit the Visual Studio VC tools directory.
+$locator = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+if (Test-Path -LiteralPath $locator) {
+    $converter = & $locator -latest -products '*' -find 'VC\Tools\MSVC\*\bin\Hostx64\x64\mspdbcmf.exe' |
+        Select-Object -First 1
+    if ($converter -and (Test-Path -LiteralPath $converter)) { $options += "-p:MsPdbCmfExeFullpath=$converter" }
+}
 & $dotnet @options
 if ($LASTEXITCODE -ne 0) { throw 'Store build failed.' }
 
