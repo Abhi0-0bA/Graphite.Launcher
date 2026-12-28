@@ -1,8 +1,10 @@
 # Graphite Launcher
 
-A native, customizable monochrome dock extension for Microsoft PowerToys Command Palette on Windows 11.
+A native, customizable dock extension for Microsoft PowerToys Command Palette on Windows 11.
 
-**[Download the latest release](https://github.com/Abhi0-0bA/Graphite.Launcher/releases)** · [Full documentation](docs/guide.md)
+[![Get it from Microsoft Store](https://get.microsoft.com/images/en-us%20dark.svg)](https://apps.microsoft.com/detail/9NLX3ZX2Z6TW)
+
+[Release notes](https://github.com/Abhi0-0bA/Graphite.Launcher/releases) · [Full documentation](docs/guide.md)
 
 ## Features
 
@@ -15,13 +17,12 @@ A native, customizable monochrome dock extension for Microsoft PowerToys Command
 ## Install
 
 1. Install [Microsoft PowerToys](https://github.com/microsoft/PowerToys/releases) and enable Command Palette and its Dock.
-2. Download the MSIX for your device (x64 or ARM64) and the public `GraphiteLauncher.cer` certificate from the release page.
-3. For this self-signed preview, verify the downloads and trust the certificate in **Local Computer → Trusted People**, then open the MSIX.
-4. In Command Palette, reload extensions, open **Edit Dock** and add the Graphite bands.
+2. Install [Graphite Launcher (for Dock)](https://apps.microsoft.com/detail/9NLX3ZX2Z6TW) from the Microsoft Store. No separate certificate is required.
+3. In Command Palette, reload extensions, open **Edit Dock** and add the Graphite bands.
 
 Open Graphite Launcher from Start to customize your dock.
 
-> v0.9.0 is a testing preview. ARM64 hardware testing is pending; some Windows integrations are experimental or require permissions.
+> The Store version may differ from GitHub previews. Some Windows integrations are experimental or require permissions.
 
 ## Development & credits
 
